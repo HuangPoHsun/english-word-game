@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="description" content="用打怪、答題與升級的方式練習英文單字，包含國小、高中與多益難度。">
+  <title>英文單字生存遊戲 🐟</title>
+  <meta name="author" content="小魚爹 (nickpower0511@gmail.com)">
+  <meta name="copyright" content="© 2026 小魚爹學習樂園 nickblog.space">
+  <!-- © 2026 小魚爹學習樂園 All Rights Reserved. 未經授權禁止複製、修改或散佈。 -->
+  <script src="/shared/copyright-protection.js?v=2"></script>
+  <link rel="stylesheet" href="/shared/site-shell.css?v=2">
+  <link rel="stylesheet" href="css/style.css?v=13">
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- BOSS HP BAR (shown during boss fight, below HUD) -->
+  <div id="boss-hpbar" class="boss-hpbar hidden">
+    <div class="boss-hpbar-inner">
+      <span id="boss-hpbar-face" class="boss-hpbar-face">😤</span>
+      <div class="boss-hpbar-info">
+        <div id="boss-hpbar-name" class="boss-hpbar-name">🐊 鱷魚船長</div>
+        <div class="boss-hpbar-track">
+          <div id="boss-hpbar-fill" class="boss-hpbar-fill"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- HUD (over canvas, top) -->
+  <div id="hud" class="hidden">
+    <!-- 第一排：血量 / 經驗 / 操控按鈕 -->
+    <div id="hud-row1">
+      <div id="hp-wrap">
+        <span class="hud-icon">❤️</span>
+        <div id="hp-bar-bg"><div id="hp-bar-fill"></div></div>
+        <span id="hp-text">5/5</span>
+      </div>
+      <div id="xp-wrap">
+        <span class="hud-label">⬆️</span>
+        <div id="xp-bar-bg"><div id="xp-bar-fill"></div></div>
+        <span id="lv-display">Lv.1</span>
+      </div>
+      <div id="hud-btns">
+        <button id="btn-sound" class="btn-pause" aria-label="切換音效">🔊</button>
+        <button id="btn-pause" class="btn-pause" aria-label="暫停遊戲">⏸</button>
+      </div>
+    </div>
+    <!-- 第二排：計時 / 擊殺 -->
+    <div id="hud-row2">
+      <div id="timer-display">00:00</div>
+      <div id="kill-count"><img src="assets/sprites/ui_skull.svg" class="hud-icon-small"> 0</div>
+    </div>
+    <!-- 第三排：技能圖示（有技能時才顯示） -->
+    <div id="upgrades-display" class="upgrades-display"></div>
+  </div>
+
+  <!-- MENU SCREEN -->
+  <div id="screen-menu" class="overlay active">
+    <div class="menu-card">
+
+      <!-- 標題 -->
+      <div class="menu-header">
+        <span class="logo" style="font-size:inherit;">🐟</span>
+        <div class="menu-title-wrap">
+          <h1 class="title">英文單字生存遊戲</h1>
+          <div class="menu-subtitle">打怪、答題、升級！</div>
+        </div>
+      </div>
+
+      <!-- 難度選擇 -->
+      <div class="menu-section">
+        <div class="menu-section-label">選擇難度</div>
+        <div id="diff-btns" class="diff-btns">
+          <div class="diff-row">
+            <button class="diff-btn active" data-level="elementary">🌱 國小300字</button>
+            <button class="diff-btn" data-level="middle">🌿 國小1000字</button>
+            <button class="diff-btn" data-level="high">🌳 高中單字</button>
+          </div>
+          <div class="diff-row">
+            <button class="diff-btn" data-level="toeic600">📘 多益600</button>
+            <button class="diff-btn" data-level="toeic999">🏆 多益999</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 開始遊戲 -->
+      <button id="btn-play" class="btn-main btn-play-main">⚔️ 開始遊戲</button>
+
+      <!-- 次要功能列 -->
+      <div class="menu-secondary-row">
+        <button id="btn-custom-words" class="btn-icon-action">
+          <span class="bia-icon">📝</span>
+          <span class="bia-label">自訂單字</span>
+        </button>
+        <button id="btn-review" class="btn-icon-action btn-review-menu">
+          <span class="bia-icon">📖</span>
+          <span class="bia-label">複習錯題 <span id="review-count-badge" class="rv-menu-badge hidden">0</span></span>
+        </button>
+        <button id="btn-leaderboard" class="btn-icon-action">
+          <span class="bia-icon">🏆</span>
+          <span class="bia-label">排行榜</span>
+        </button>
+        <a href="https://nickblog.space" class="btn-icon-action" style="text-decoration:none;">
+          <span class="bia-icon">🏠</span>
+          <span class="bia-label">回主頁</span>
+        </a>
+      </div>
+
+      <!-- 最高分 + 作者 + 聯絡 -->
+      <div class="menu-footer">
+        <div id="highscore-text" class="hs-text"></div>
+        <div class="menu-footer-row">
+          <span class="menu-author">🐟 作者：小魚爹</span>
+          <span class="menu-footer-sep">·</span>
+          <a href="mailto:nickpower0511@gmail.com" class="menu-contact">📧 合作 / 回報問題</a>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- QUIZ OVERLAY -->
+  <div id="quiz-overlay" class="overlay hidden">
+    <div class="quiz-card">
+      <div id="quiz-badge" class="quiz-badge">⬆️ 升級！Lv.<span id="quiz-lv">2</span></div>
+      <div id="quiz-hint" class="quiz-hint">以下哪個是正確的中文意思？</div>
+      <div id="quiz-word" class="quiz-word">cat</div>
+      <button id="quiz-sound-btn" class="quiz-sound-btn">🔊 聽發音</button>
+      <div id="quiz-opts" class="quiz-opts"></div>
+      <div id="quiz-feedback" class="quiz-feedback hidden"></div>
+    </div>
+  </div>
+
+  <!-- UPGRADE OVERLAY -->
+  <div id="upgrade-overlay" class="overlay hidden">
+    <div class="upgrade-header">✨ 選擇升級！</div>
+    <div id="upgrade-cards" class="upgrade-cards"></div>
+  </div>
+
+  <!-- GAME CLEAR SCREEN -->
+  <div id="screen-gameclear" class="overlay hidden">
+    <div class="gc-card">
+      <div class="gc-crown">👑</div>
+      <div class="gc-title">遊戲通關！</div>
+      <div class="gc-subtitle">你已達到最高等級 Lv.60！</div>
+      <div id="gc-time" class="gc-stat">⏱ 生存時間：00:00</div>
+      <div id="gc-kills" class="gc-stat">💀 擊殺數：0</div>
+      <div class="gc-btns">
+        <button id="btn-clear-restart" class="btn-main">🔄 再挑戰一次</button>
+        <button id="btn-clear-menu" class="btn-sub">🏠 回選單</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- GAME OVER SCREEN -->
+  <div id="screen-gameover" class="overlay hidden">
+    <div class="go-card">
+      <div class="go-title"><img src="assets/sprites/ui_skull.svg" class="go-icon"> 遊戲結束</div>
+      <div id="go-time" class="go-stat">⏱ 生存時間：00:00</div>
+      <div id="go-kills" class="go-stat"><img src="assets/sprites/ui_skull.svg" class="go-icon-small"> 擊殺數：0</div>
+      <div id="go-level" class="go-stat">⬆️ 到達等級：1</div>
+      <div id="go-newrecord" class="go-record hidden"><img src="assets/sprites/ui_trophy.svg" class="go-icon-small"> 新紀錄！</div>
+      <div id="go-name-section" class="go-name-section">
+        <div class="go-name-label">📝 留下你的名字上排行榜：</div>
+        <div class="go-name-row">
+          <input id="go-name-input" class="go-name-input" type="text" placeholder="輸入名字..." maxlength="10">
+          <button id="go-name-save" class="go-name-save-btn">✓ 儲存</button>
+        </div>
+        <div id="go-name-saved" class="go-name-saved hidden">✅ 已記錄！</div>
+      </div>
+      <div class="go-btns">
+        <button id="btn-restart" class="btn-main">🔄 再試一次</button>
+        <button id="btn-menu" class="btn-sub">🏠 回選單</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- LEADERBOARD OVERLAY -->
+  <div id="screen-leaderboard" class="overlay hidden">
+    <div class="lb-card">
+      <div class="lb-title">🏆 排行榜</div>
+      <div id="lb-list" class="lb-list"></div>
+      <button id="btn-lb-close" class="btn-sub">✕ 關閉</button>
+    </div>
+  </div>
+
+  <!-- WORD REVEAL OVERLAY -->
+  <div id="word-reveal" class="overlay hidden">
+    <div class="wr-card">
+      <div class="wr-correct">🎉 答對了！</div>
+      <div id="wr-word" class="wr-word">bed</div>
+      <div id="wr-phonetic" class="wr-phonetic">[bɛd]</div>
+      <div id="wr-chinese" class="wr-chinese">床</div>
+      <button id="wr-close" class="wr-close-btn">✓ 繼續升級</button>
+    </div>
+  </div>
+
+  <!-- CUSTOM WORD PANEL -->
+  <div id="custom-word-panel" class="overlay hidden">
+    <div class="cw-card">
+      <h2 class="cw-title">📝 家長自訂必考單字</h2>
+      <p class="cw-subtitle">新增小孩需要學習的單字，遊戲中會隨機出題測驗！</p>
+
+      <div id="cw-list" class="cw-list"></div>
+
+      <div class="cw-add-row">
+        <div class="cw-input-row">
+          <input id="cw-word" type="text" placeholder="English word" class="cw-input" autocomplete="off" />
+          <input id="cw-cn" type="text" placeholder="中文意思" class="cw-input" autocomplete="off" />
+        </div>
+        <button id="cw-add-btn" class="btn-small">➕ 新增單字</button>
+      </div>
+
+      <!-- 匯入 / 匯出 -->
+      <div class="cw-io-row">
+        <button id="cw-export-btn" class="btn-io">📤 匯出</button>
+        <button id="cw-import-btn" class="btn-io btn-io-import">📥 批次匯入</button>
+      </div>
+
+      <!-- 批次匯入區（預設隱藏） -->
+      <div id="cw-import-area" class="cw-import-area hidden">
+        <div class="cw-import-hint">每行一個單字，英文和中文用逗號分隔：</div>
+        <div class="cw-import-example">apple,蘋果<br>banana,香蕉<br>dog,狗</div>
+        <textarea id="cw-import-text" class="cw-import-text"
+          placeholder="apple,蘋果&#10;banana,香蕉&#10;dog,狗" rows="6"></textarea>
+        <div class="cw-import-actions">
+          <button id="cw-import-confirm" class="btn-io btn-io-import">✓ 確認匯入</button>
+          <button id="cw-import-cancel" class="btn-io">✕ 取消</button>
+        </div>
+      </div>
+
+      <button id="cw-close-btn" class="btn-main">✓ 完成</button>
+    </div>
+  </div>
+
+  <!-- REVIEW PANEL -->
+  <div id="review-panel" class="overlay hidden">
+    <div class="rv-card">
+      <h2 class="rv-title">📖 錯題複習</h2>
+      <p class="rv-subtitle">遊戲中答錯的單字會記錄在這裡，按 🔊 可以聆聽發音</p>
+      <div id="rv-list" class="rv-list"></div>
+      <div class="rv-actions">
+        <button id="rv-clear-btn" class="btn-danger">🗑️ 清除記錄</button>
+        <button id="rv-close-btn" class="btn-main">✓ 關閉</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAUSE OVERLAY -->
+  <div id="pause-overlay" class="overlay hidden">
+    <div class="pause-card">
+      <div class="pause-title">⏸ 暫停中</div>
+      <div class="pause-btns">
+        <button id="btn-pause-resume" class="btn-main">▶ 繼續遊戲</button>
+        <button id="btn-pause-to-menu" class="btn-sub">🏠 返回主畫面</button>
+      </div>
+      <small class="pause-hint">或點擊背景 / 按 Esc 繼續</small>
+    </div>
+  </div>
+
+  <!-- TOUCH JOYSTICK -->
+  <div id="joystick-zone" class="joystick-zone hidden"></div>
+  <div id="joystick-base" class="joystick-base">
+    <div id="joystick-knob" class="joystick-knob"></div>
+  </div>
+
+  <!-- 背景音樂：audio 元素可在 file:// 環境直接讀取本地 MP3 -->
+  <audio id="bgm-normal" src="assets/audio/bgm_normal.mp3" preload="auto" loop style="display:none"></audio>
+  <audio id="bgm-boss"   src="assets/audio/bgm_boss.mp3"   preload="auto" loop style="display:none"></audio>
+
+  <script src="js/sprites.js?v=14"></script>
+  <script src="js/custom-words.js?v=13"></script>
+  <script src="js/wrong-words.js?v=13"></script>
+  <script src="js/levels.js?v=13"></script>
+  <script src="js/audio.js?v=13"></script>
+  <script src="js/config.js?v=13"></script>
+  <script src="js/entities.js?v=13"></script>
+  <script src="js/upgrades.js?v=13"></script>
+  <script src="js/quiz.js?v=13"></script>
+  <script src="js/game.js?v=14"></script>
+  <script src="/shared/site-manager.js?v=2"></script>
+</body>
+</html>
