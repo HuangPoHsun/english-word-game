@@ -698,6 +698,13 @@ const FX3D = (() => {
     bGeo.attributes.aAlpha.needsUpdate = true;
   }
 
+  function freezeHit(x, y, isBoss = false) {
+    if (!enabled) return;
+    spark(x, y, '#a5f3fc', isBoss ? 12 : 7);
+    spark(x, y, '#38bdf8', isBoss ? 8 : 4);
+    ring(x, y, '#67e8f9', isBoss ? 88 : 44, isBoss ? 0.36 : 0.25);
+  }
+
   function gemPickup(x, y, value) {
     if (!enabled) return;
     const col = value >= 10 ? '#67e8f9' : (value >= 3 ? '#c084fc' : '#4ade80');
@@ -1010,6 +1017,7 @@ const FX3D = (() => {
     trail,
     ring,
     setBullets,
+    freezeHit,
     gemPickup,
     bossWarningPulse,
     lightning,

@@ -91,7 +91,9 @@ class Enemy {
     this.xpDrop = def.xpDrop; this.damage = def.damage || 1;
     this.dead = false; this.flashTimer = 0;
     this.wobble = Math.random() * Math.PI * 2;
-    this.frozenTimer = 0; // ❄️ 冰凍倒數（秒）
+    this.frozenTimer = 0;
+    this.freezeCount = 0;
+    this.freezeImmuneTimer = 1.5; // 登場前 1.5 秒抗冰免疫，確保走進畫面 // ❄️ 冰凍倒數（秒）
     this.diagonalAngle = null; // 若設定則走固定方向（烏賊用）
     this.direction = 'down'; // 四方向圖片
   }
@@ -101,7 +103,13 @@ class Enemy {
     this.wobble += dt * 3;
     if (this.frozenTimer > 0) {
       this.frozenTimer = Math.max(0, this.frozenTimer - dt);
+      if (this.frozenTimer <= 0) {
+        this.freezeImmuneTimer = 3.0 + this.defIdx * 0.6 + this.freezeCount * 1.5;
+      }
       return;
+    }
+    if (this.freezeImmuneTimer > 0) {
+      this.freezeImmuneTimer = Math.max(0, this.freezeImmuneTimer - dt);
     }
     if (this.diagonalAngle !== null) {
       // 走固定對角線方向，不追玩家
@@ -185,6 +193,8 @@ class Boss {
     this.dead = false; this.flashTimer = 0;
     this.wobble = Math.random() * Math.PI * 2;
     this.frozenTimer = 0;
+    this.freezeCount = 0;
+    this.freezeImmuneTimer = 1.5; // 登場前 1.5 秒抗冰免疫，確保走進畫面
     this.wanderAngle = Math.random() * Math.PI * 2;
     this.wanderTimer = 0;
     this.type = 'megaboss';
@@ -201,7 +211,13 @@ class Boss {
     this.wobble += dt * 1.5;
     if (this.frozenTimer > 0) {
       this.frozenTimer = Math.max(0, this.frozenTimer - dt);
+      if (this.frozenTimer <= 0) {
+        this.freezeImmuneTimer = 3.0 + this.defIdx * 0.6 + this.freezeCount * 1.5;
+      }
       return;
+    }
+    if (this.freezeImmuneTimer > 0) {
+      this.freezeImmuneTimer = Math.max(0, this.freezeImmuneTimer - dt);
     }
     if (this.movement === 'direct') {
       const dx = tx - this.x, dy = ty - this.y;

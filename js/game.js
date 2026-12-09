@@ -83,7 +83,7 @@ const Game = (() => {
 
   // ── State ───────────────────────────────────
   let state = 'MENU'; // MENU | PLAYING | QUIZ | UPGRADING | GAMEOVER | GAMECLEAR | PAUSED | EVOLVING | BOSS_WARNING | BOSS_VICTORY
-  const MAX_LEVEL = 60;
+  const MAX_LEVEL = 75;
   let chosenLevel = 'elementary';
   let stateBeforePause = 'PLAYING'; // state to restore on resume
 
@@ -643,7 +643,7 @@ const Game = (() => {
     // Update bullets (center bullet homing only)
     for (const b of bullets) {
       if (!b.dead && typeof FX3D !== 'undefined' && !isLowPerf() && Math.random() < 0.28) {
-        FX3D.trail(b.x, b.y, b.isFreeze ? '#67e8f9' : '#38bdf8', 11);
+        FX3D.trail(b.x, b.y, b.isFreeze ? '#67e8f9' : '#38bdf8', Math.round(b.radius * 1.55));
       }
       if (b.homing && !b.dead) {
         let nearest = null, nearDist = Infinity;
@@ -721,7 +721,12 @@ const Game = (() => {
           Audio.playBulletHit();
           // ❄️ 冰凍
           if (player.freezeDuration > 0 && !e.dead) {
+            const wasFrozen = e.frozenTimer > 0;
             e.frozenTimer = player.freezeDuration;
+            if (typeof FX3D !== 'undefined' && !isLowPerf()) {
+              if (!wasFrozen) FX3D.freezeHit(e.x, e.y, false);
+              else FX3D.spark(e.x, e.y, '#a5f3fc', 3);
+            }
           }
           // ⚡ 閃電鏈（固定 1 道；Lv1=1200ms CD、Lv2=800ms、Lv3=500ms）
           if (player.chainLevel > 0 && !e.dead && player.chainCdTimer <= 0) {
@@ -802,9 +807,17 @@ const Game = (() => {
           currentBoss.takeDamage(actualDmg);
           b.hitEnemies.add(currentBoss.id);
           Audio.playBossHit();
-          // ❄️ 冰凍子彈對大魔王有效
-          if (player.freezeDuration > 0 && !currentBoss.dead) {
-            currentBoss.frozenTimer = player.freezeDuration;
+          // ❄️ 冰凍子彈對大魔王：隨 Boss 階級與累積受凍次數增強抗性（機率遞減、時長遞減、解凍後有免疫冷卻）
+          if (player.freezeDuration > 0 && !currentBoss.dead && currentBoss.frozenTimer <= 0 && currentBoss.freezeImmuneTimer <= 0) {
+            const bossStageFactor = Math.max(0.45, 1 - currentBoss.defIdx * 0.08);
+            const freezeChance = Math.max(0.04, 0.25 * bossStageFactor * Math.pow(0.7, currentBoss.freezeCount));
+            if (Math.random() < freezeChance) {
+              const dur = Math.max(0.15, player.freezeDuration * 0.5 * Math.pow(0.78, currentBoss.freezeCount));
+              currentBoss.frozenTimer = dur;
+              currentBoss.freezeCount++;
+              addFloatText(currentBoss.x, currentBoss.y - 46, '冰凍！');
+              if (typeof FX3D !== 'undefined' && !isLowPerf()) FX3D.freezeHit(currentBoss.x, currentBoss.y, true);
+            }
           }
           if (!b.piercing) b.dead = true;
           if (currentBoss.dead) { onBossDefeated(); return; }
@@ -1398,7 +1411,7 @@ const Game = (() => {
         return;
       }
     }
-    // 檢查是否要觸發大魔王（每5級一次）
+    // 檢查是否要觸發大魔王（每 10 級一次）
     const bossDefIdx = getBossDefForLevel(playerLevel);
     if (bossDefIdx >= 0 && lastBossShown < playerLevel) {
       lastBossShown = playerLevel;
@@ -1447,26 +1460,10 @@ const Game = (() => {
 
   // ── Boss System Functions ────────────────────
 
-  /** 回傳 playerLevel 對應的 BOSS_DEFS 索引，無boss關卡回傳 -1 */
+  /** 回傳 playerLevel 對應的 BOSS_DEFS 索引（每 10 級 1 隻，共 7 隻），無 boss 關卡回傳 -1 */
   function getBossDefForLevel(level) {
-    if (level % 5 !== 0) return -1;
-    if (level <= 35) return level / 5 - 1;
-    // Lv40+ 每 5 級觸發海底大魔王，強度隨等級遞增
-    let idx = Config.BOSS_DEFS.findIndex(d => d.level === level);
-    if (idx === -1) {
-      const tier = (level - 35) / 5; // Lv40=1, Lv45=2, Lv50=3...
-      Config.BOSS_DEFS.push({
-        level, emoji: '👾', name: '海底大魔王',
-        hp: 390 + tier * 150,
-        speed: Math.min(90, 62 + tier * 5),
-        radius: 34, movement: 'direct',
-        xpDrop: 200 + tier * 80,
-        damage: 4 + tier,
-        shootCooldown: 2.5, shootPattern: 'spiral5',
-      });
-      idx = Config.BOSS_DEFS.length - 1;
-    }
-    return idx;
+    if (level % 10 !== 0) return -1;
+    return Config.BOSS_DEFS.findIndex(d => d.level === level);
   }
 
   /** 開始大魔王登場警告動畫（暫停遊戲邏輯） */
@@ -1588,6 +1585,7 @@ const Game = (() => {
     bossVictoryAnim = {
       age: 0, duration: 2400,
       emoji: def.emoji, name: def.name,
+      isFinalBoss: currentBoss.defIdx === Config.BOSS_DEFS.length - 1,
       confetti: Array.from({ length: 32 }, () => ({
         x: Math.random() * gW,
         y: -30 - Math.random() * 120,
@@ -1619,11 +1617,16 @@ const Game = (() => {
     }
     render();
     if (bossVictoryAnim.age >= bossVictoryAnim.duration) {
+      const isFinalBoss = !!bossVictoryAnim.isFinalBoss;
       bossVictoryAnim = null;
       bossActive = false;
       currentBoss = null;
       bossBullets = [];
       updateBossHPBar();
+      if (isFinalBoss) {
+        showGameClear();
+        return;
+      }
       // 給予升一級的 XP 獎勵 → 直接升級並觸發答題＋技能選擇
       playerLevel++;
       xp = 0;
