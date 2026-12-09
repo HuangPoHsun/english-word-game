@@ -266,7 +266,7 @@ body {
 
 /* ── Menu Screen ────────────────────────────── */
 #screen-menu {
-  background: linear-gradient(160deg, #0a1a3a, #0d3b6e, #155e8a);
+  background: radial-gradient(circle at 50% 45%, rgba(10, 26, 58, 0.25), rgba(4, 12, 28, 0.58));
   left: 0 !important;
   top: 0 !important;
   width: 100vw !important;

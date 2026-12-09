@@ -1,12 +1,13 @@
 /* ════════════════════════════════════════════
-   fx-three.js — Three.js WebGL 精緻特效圖層
-   （GLSL 水底焦散 + 冰霜氣場 + 暴擊邊框 + 閃電電弧 + 護盾光球 + 折射氣泡 + 慶祝彩帶 + 粒子池 + 衝擊波）
+   fx-three.js — Three.js WebGL 2.5D 後處理與特效引擎
+   （即時 CanvasTexture 水波折射 + GLSL Bloom 輝光後處理 + 能量子彈 + 水底焦散 + 光束 + 冰霜氣場 + 暴擊邊框 + 閃電 + 護盾光球 + 折射氣泡 + 粒子池）
    ════════════════════════════════════════════ */
 
 const FX3D = (() => {
   const LOGICAL_W = 1280;
   const LOGICAL_H = 720;
   const MAX_PARTICLES = 600;
+  const MAX_BULLETS = 180;
   const AMBIENT_COUNT = 90;
   const BUBBLE_COUNT = 36;
   const MAX_RINGS = 16;
@@ -18,6 +19,11 @@ const FX3D = (() => {
   let scene = null;
   let camera = null;
   let fxCanvas = null;
+
+  // Live 2D CanvasTexture + Post-Processing Plane (Underwater Refraction + Bloom + Vignette)
+  let gameCanvasTex = null;
+  let postUniforms = null;
+  let postMesh = null;
 
   // GLSL Caustics & Volumetric Light Shader
   let causticsUniforms = null;
@@ -42,6 +48,13 @@ const FX3D = (() => {
   let bubbleGeo = null;
   let bubbleBase = [];
 
+  // WebGL Glowing Bullets Pool
+  let bGeo = null;
+  let bPos = null;
+  let bCol = null;
+  let bSize = null;
+  let bAlpha = null;
+
   // Dynamic particle pool (zero-GC preallocated TypedArrays)
   let pGeo = null;
   let pPos = null;
@@ -57,7 +70,7 @@ const FX3D = (() => {
   // Orbit orbs pool
   const orbPool = [];
 
-  // Lightning bolt pool (outer glow line + white core line)
+  // Lightning bolt pool
   const boltPool = [];
 
   const CAUSTICS_VERT = `
@@ -65,6 +78,49 @@ const FX3D = (() => {
     void main() {
       vUv = uv;
       gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `;
+
+  // 即時後處理 Shader：輕微水波折射 + 亮部 Bloom 輝光 + 深海暗角
+  const POST_FRAG = `
+    uniform sampler2D tDiffuse;
+    uniform float uTime;
+    uniform float uBoss;
+    uniform float uLowPerf;
+    varying vec2 vUv;
+
+    void main() {
+      // 柔和的水平水波折射（幅度極輕微，不影響閱讀與操作準度）
+      float waveAmp = mix(0.00085, 0.0, uLowPerf);
+      vec2 uv = vUv;
+      uv.x += sin(uv.y * 26.0 + uTime * 2.3) * waveAmp;
+      uv.y += cos(uv.x * 20.0 + uTime * 1.9) * waveAmp * 0.7;
+      uv = clamp(uv, 0.001, 0.999);
+
+      vec4 base = texture2D(tDiffuse, uv);
+
+      // 多點取樣 Bloom 輝光（低效能模式跳過取樣直接輸出）
+      vec3 bloom = vec3(0.0);
+      if (uLowPerf < 0.5) {
+        vec2 off = vec2(0.0032, 0.0056);
+        vec3 s1 = texture2D(tDiffuse, clamp(uv + vec2( off.x,  off.y), 0.0, 1.0)).rgb;
+        vec3 s2 = texture2D(tDiffuse, clamp(uv + vec2(-off.x,  off.y), 0.0, 1.0)).rgb;
+        vec3 s3 = texture2D(tDiffuse, clamp(uv + vec2( off.x, -off.y), 0.0, 1.0)).rgb;
+        vec3 s4 = texture2D(tDiffuse, clamp(uv + vec2(-off.x, -off.y), 0.0, 1.0)).rgb;
+        vec3 avg = (s1 + s2 + s3 + s4) * 0.25;
+        float lum = dot(avg, vec3(0.299, 0.587, 0.114));
+        bloom = avg * smoothstep(0.58, 1.0, lum) * 0.36;
+      }
+
+      vec3 col = base.rgb + bloom;
+
+      // 魔王戰微調色偏與深海邊緣暗角（Vignette）
+      vec2 center = vUv - 0.5;
+      float vig = 1.0 - dot(center, center) * mix(0.32, 0.55, uBoss);
+      col *= clamp(vig, 0.58, 1.0);
+      col = mix(col, col * vec3(1.04, 0.92, 0.96), uBoss * 0.35);
+
+      gl_FragColor = vec4(col, 1.0);
     }
   `;
 
@@ -112,7 +168,6 @@ const FX3D = (() => {
     }
   `;
 
-  // 寒流冰霜氣場 Shader
   const AURA_FRAG = `
     uniform float uTime;
     varying vec2 vUv;
@@ -130,7 +185,6 @@ const FX3D = (() => {
     }
   `;
 
-  // 暴擊爆發邊框能量 Shader
   const CRIT_FRAG = `
     uniform float uTime;
     uniform float uStrength;
@@ -175,7 +229,23 @@ const FX3D = (() => {
     }
   `;
 
-  // 折射氣泡 Fragment Shader（空心透明氣泡 + 高光弧）
+  // 發光能量彈 Shader（白熱核心 + 彩色外光暈）
+  const BULLET_FRAG = `
+    varying vec3 vColor;
+    varying float vAlpha;
+    void main() {
+      vec2 d = gl_PointCoord - vec2(0.5);
+      float dist = length(d) * 2.0;
+      if (dist > 1.0) discard;
+      float core = smoothstep(0.45, 0.12, dist);
+      float body = smoothstep(0.75, 0.25, dist);
+      float halo = pow(max(0.0, 1.0 - dist), 2.0) * 0.75;
+      vec3 col = mix(vColor, vec3(1.0), core * 0.9);
+      float alpha = clamp(body * 0.95 + halo, 0.0, 1.0) * vAlpha;
+      gl_FragColor = vec4(col, alpha);
+    }
+  `;
+
   const BUBBLE_FRAG = `
     varying vec3 vColor;
     varying float vAlpha;
@@ -191,7 +261,7 @@ const FX3D = (() => {
     }
   `;
 
-  function init(canvasEl) {
+  function init(canvasEl, sourceCanvasEl) {
     fxCanvas = canvasEl;
     if (!fxCanvas || typeof THREE === 'undefined') return false;
     try {
@@ -207,6 +277,34 @@ const FX3D = (() => {
       scene = new THREE.Scene();
       camera = new THREE.OrthographicCamera(0, LOGICAL_W, LOGICAL_H, 0, -400, 400);
       camera.position.z = 200;
+
+      // 0. Live 2D CanvasTexture + Post-Processing Plane
+      if (sourceCanvasEl) {
+        gameCanvasTex = new THREE.CanvasTexture(sourceCanvasEl);
+        gameCanvasTex.minFilter = THREE.LinearFilter;
+        gameCanvasTex.magFilter = THREE.LinearFilter;
+        gameCanvasTex.generateMipmaps = false;
+
+        postUniforms = {
+          tDiffuse: { value: gameCanvasTex },
+          uTime: { value: 0 },
+          uBoss: { value: 0 },
+          uLowPerf: { value: 0 },
+        };
+        postMesh = new THREE.Mesh(
+          new THREE.PlaneGeometry(LOGICAL_W, LOGICAL_H),
+          new THREE.ShaderMaterial({
+            uniforms: postUniforms,
+            vertexShader: CAUSTICS_VERT,
+            fragmentShader: POST_FRAG,
+            transparent: false,
+            depthWrite: false,
+          })
+        );
+        postMesh.position.set(LOGICAL_W / 2, LOGICAL_H / 2, -100);
+        scene.add(postMesh);
+        sourceCanvasEl.style.opacity = '0';
+      }
 
       // 1. GLSL Underwater Caustics & God-Rays Plane
       causticsUniforms = { uTime: { value: 0 }, uBoss: { value: 0 } };
@@ -305,31 +403,31 @@ const FX3D = (() => {
 
       // 5. Refractive Underwater Bubbles
       bubbleGeo = new THREE.BufferGeometry();
-      const bPos = new Float32Array(BUBBLE_COUNT * 3);
-      const bCol = new Float32Array(BUBBLE_COUNT * 3);
-      const bSize = new Float32Array(BUBBLE_COUNT);
-      const bAlpha = new Float32Array(BUBBLE_COUNT);
+      const bPosArr = new Float32Array(BUBBLE_COUNT * 3);
+      const bColArr = new Float32Array(BUBBLE_COUNT * 3);
+      const bSizeArr = new Float32Array(BUBBLE_COUNT);
+      const bAlphaArr = new Float32Array(BUBBLE_COUNT);
       bubbleBase = [];
       for (let i = 0; i < BUBBLE_COUNT; i++) {
         const x = Math.random() * LOGICAL_W;
         const y = Math.random() * LOGICAL_H;
         const z = (Math.random() - 0.5) * 120;
         const dn = (z + 60) / 120;
-        bPos[i * 3] = x; bPos[i * 3 + 1] = y; bPos[i * 3 + 2] = z;
-        bCol[i * 3] = 0.72; bCol[i * 3 + 1] = 0.94; bCol[i * 3 + 2] = 1.0;
-        bSize[i] = 7 + dn * 14;
-        bAlpha[i] = 0.24 + dn * 0.28;
+        bPosArr[i * 3] = x; bPosArr[i * 3 + 1] = y; bPosArr[i * 3 + 2] = z;
+        bColArr[i * 3] = 0.72; bColArr[i * 3 + 1] = 0.94; bColArr[i * 3 + 2] = 1.0;
+        bSizeArr[i] = 7 + dn * 14;
+        bAlphaArr[i] = 0.24 + dn * 0.28;
         bubbleBase.push({
           x, y, z,
           vy: 22 + dn * 32,
           phase: Math.random() * Math.PI * 2,
-          baseAlpha: bAlpha[i],
+          baseAlpha: bAlphaArr[i],
         });
       }
-      bubbleGeo.setAttribute('position', new THREE.BufferAttribute(bPos, 3));
-      bubbleGeo.setAttribute('color', new THREE.BufferAttribute(bCol, 3));
-      bubbleGeo.setAttribute('aSize', new THREE.BufferAttribute(bSize, 1));
-      bubbleGeo.setAttribute('aAlpha', new THREE.BufferAttribute(bAlpha, 1));
+      bubbleGeo.setAttribute('position', new THREE.BufferAttribute(bPosArr, 3));
+      bubbleGeo.setAttribute('color', new THREE.BufferAttribute(bColArr, 3));
+      bubbleGeo.setAttribute('aSize', new THREE.BufferAttribute(bSizeArr, 1));
+      bubbleGeo.setAttribute('aAlpha', new THREE.BufferAttribute(bAlphaArr, 1));
       scene.add(new THREE.Points(bubbleGeo, new THREE.ShaderMaterial({
         vertexShader: POINTS_VERT,
         fragmentShader: BUBBLE_FRAG,
@@ -339,7 +437,29 @@ const FX3D = (() => {
         depthWrite: false,
       })));
 
-      // 6. Dynamic particle pool
+      // 6. WebGL Glowing Bullets Pool
+      bGeo = new THREE.BufferGeometry();
+      bPos = new Float32Array(MAX_BULLETS * 3);
+      bCol = new Float32Array(MAX_BULLETS * 3);
+      bSize = new Float32Array(MAX_BULLETS);
+      bAlpha = new Float32Array(MAX_BULLETS);
+      for (let i = 0; i < MAX_BULLETS; i++) bPos[i * 3 + 2] = -9999;
+      bGeo.setAttribute('position', new THREE.BufferAttribute(bPos, 3));
+      bGeo.setAttribute('color', new THREE.BufferAttribute(bCol, 3));
+      bGeo.setAttribute('aSize', new THREE.BufferAttribute(bSize, 1));
+      bGeo.setAttribute('aAlpha', new THREE.BufferAttribute(bAlpha, 1));
+      const bPoints = new THREE.Points(bGeo, new THREE.ShaderMaterial({
+        vertexShader: POINTS_VERT,
+        fragmentShader: BULLET_FRAG,
+        vertexColors: true,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }));
+      bPoints.frustumCulled = false;
+      scene.add(bPoints);
+
+      // 7. Dynamic particle pool
       pGeo = new THREE.BufferGeometry();
       pPos = new Float32Array(MAX_PARTICLES * 3);
       pCol = new Float32Array(MAX_PARTICLES * 3);
@@ -355,16 +475,18 @@ const FX3D = (() => {
       pGeo.setAttribute('color', new THREE.BufferAttribute(pCol, 3));
       pGeo.setAttribute('aSize', new THREE.BufferAttribute(pSize, 1));
       pGeo.setAttribute('aAlpha', new THREE.BufferAttribute(pAlpha, 1));
-      scene.add(new THREE.Points(pGeo, new THREE.ShaderMaterial({
+      const pPoints = new THREE.Points(pGeo, new THREE.ShaderMaterial({
         vertexShader: POINTS_VERT,
         fragmentShader: POINTS_FRAG,
         vertexColors: true,
         transparent: true,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
-      })));
+      }));
+      pPoints.frustumCulled = false;
+      scene.add(pPoints);
 
-      // 7. Shockwave ring pool
+      // 8. Shockwave ring pool
       const ringGeo = new THREE.RingGeometry(0.84, 1.0, 48);
       for (let i = 0; i < MAX_RINGS; i++) {
         const mesh = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({
@@ -380,7 +502,7 @@ const FX3D = (() => {
         ringPool.push({ active: false, mesh, age: 0, duration: 0.45, maxRadius: 80 });
       }
 
-      // 8. Orbit orbs pool (glowing energy spheres)
+      // 9. Orbit orbs pool
       const orbGeo = new THREE.CircleGeometry(1, 24);
       for (let i = 0; i < MAX_ORBS; i++) {
         const outer = new THREE.Mesh(orbGeo, new THREE.MeshBasicMaterial({
@@ -404,7 +526,7 @@ const FX3D = (() => {
         orbPool.push(outer);
       }
 
-      // 9. Lightning bolt pool (each bolt has 9 vertices)
+      // 10. Lightning bolt pool
       for (let i = 0; i < MAX_BOLTS; i++) {
         const lGeo = new THREE.BufferGeometry();
         const verts = new Float32Array(9 * 3);
@@ -425,6 +547,8 @@ const FX3D = (() => {
         });
         const outerLine = new THREE.Line(lGeo, outerMat);
         const coreLine = new THREE.Line(lGeo, coreMat);
+        outerLine.frustumCulled = false;
+        coreLine.frustumCulled = false;
         outerLine.visible = false;
         coreLine.visible = false;
         scene.add(outerLine);
@@ -435,12 +559,15 @@ const FX3D = (() => {
       enabled = true;
       return true;
     } catch (err) {
+      if (sourceCanvasEl) sourceCanvasEl.style.opacity = '1';
       enabled = false;
       return false;
     }
   }
 
-  function resize(cssLeft, cssTop, cssW, cssH, dpr) {
+  function isEnabled() { return enabled; }
+
+  function resize(cssLeft, cssTop, cssW, cssH) {
     if (!enabled || !renderer || !fxCanvas) return;
     fxCanvas.style.left = cssLeft + 'px';
     fxCanvas.style.top = cssTop + 'px';
@@ -517,6 +644,75 @@ const FX3D = (() => {
     item.mesh.material.color.set(hexColor);
     item.mesh.material.opacity = 0.85;
     item.mesh.visible = true;
+  }
+
+  function setBullets(playerBullets, bossBullets) {
+    if (!enabled || !bGeo) return;
+    let idx = 0;
+    const dprScale = Math.min(window.devicePixelRatio || 1, 2);
+    if (playerBullets) {
+      for (let i = 0; i < playerBullets.length && idx < MAX_BULLETS; i++) {
+        const b = playerBullets[i];
+        if (b.dead) continue;
+        bPos[idx * 3] = b.x;
+        bPos[idx * 3 + 1] = LOGICAL_H - b.y;
+        bPos[idx * 3 + 2] = 25;
+        if (b.isCritType) {
+          bCol[idx * 3] = 1.0; bCol[idx * 3 + 1] = 0.84; bCol[idx * 3 + 2] = 0.08;
+        } else if (b.isFreeze) {
+          bCol[idx * 3] = 0.42; bCol[idx * 3 + 1] = 0.92; bCol[idx * 3 + 2] = 1.0;
+        } else if (b.isSplit) {
+          bCol[idx * 3] = 1.0; bCol[idx * 3 + 1] = 0.62; bCol[idx * 3 + 2] = 0.26;
+        } else {
+          bCol[idx * 3] = 0.1; bCol[idx * 3 + 1] = 0.78; bCol[idx * 3 + 2] = 1.0;
+        }
+        bSize[idx] = Math.max(16, b.radius * 3.1 * dprScale);
+        bAlpha[idx] = 1.0;
+        idx++;
+      }
+    }
+    if (bossBullets) {
+      for (let i = 0; i < bossBullets.length && idx < MAX_BULLETS; i++) {
+        const bb = bossBullets[i];
+        if (bb.dead) continue;
+        bPos[idx * 3] = bb.x;
+        bPos[idx * 3 + 1] = LOGICAL_H - bb.y;
+        bPos[idx * 3 + 2] = 26;
+        if (bb.isHomingBoss) {
+          bCol[idx * 3] = 1.0; bCol[idx * 3 + 1] = 0.48; bCol[idx * 3 + 2] = 0.05;
+        } else {
+          bCol[idx * 3] = 1.0; bCol[idx * 3 + 1] = 0.14; bCol[idx * 3 + 2] = 0.24;
+        }
+        bSize[idx] = Math.max(20, bb.radius * 3.0 * dprScale);
+        bAlpha[idx] = 1.0;
+        idx++;
+      }
+    }
+    for (let i = idx; i < MAX_BULLETS; i++) {
+      bPos[i * 3 + 2] = -9999;
+      bAlpha[i] = 0;
+    }
+    bGeo.attributes.position.needsUpdate = true;
+    bGeo.attributes.color.needsUpdate = true;
+    bGeo.attributes.aSize.needsUpdate = true;
+    bGeo.attributes.aAlpha.needsUpdate = true;
+  }
+
+  function gemPickup(x, y, value) {
+    if (!enabled) return;
+    const col = value >= 10 ? '#67e8f9' : (value >= 3 ? '#c084fc' : '#4ade80');
+    spark(x, y, col, value >= 10 ? 10 : 5);
+    if (value >= 3) ring(x, y, col, value >= 10 ? 75 : 42, 0.3);
+  }
+
+  let _lastWarnRing = 0;
+  function bossWarningPulse(cx, cy, ageSec) {
+    if (!enabled) return;
+    if (ageSec - _lastWarnRing >= 0.42 || ageSec < _lastWarnRing) {
+      _lastWarnRing = ageSec;
+      ring(cx, cy, '#ff2244', 280, 0.75);
+      burst(cx, cy, '#ff3b5c', 10, 210, 0.55);
+    }
   }
 
   function lightning(fromX, fromY, targets) {
@@ -632,6 +828,7 @@ const FX3D = (() => {
     critActive = false;
     if (auraMesh) auraMesh.visible = false;
     if (critMesh) critMesh.visible = false;
+    setBullets(null, null);
     for (const o of orbPool) o.visible = false;
     for (const b of boltPool) {
       b.active = false;
@@ -658,9 +855,17 @@ const FX3D = (() => {
     const clampedDt = Math.min(dt, 0.05);
     totalTime += clampedDt;
 
+    if (gameCanvasTex) gameCanvasTex.needsUpdate = true;
+
+    const targetBoss = bossMode ? 1.0 : 0.0;
+    if (postUniforms) {
+      postUniforms.uTime.value = totalTime;
+      postUniforms.uLowPerf.value = lowPerf ? 1.0 : 0.0;
+      postUniforms.uBoss.value += (targetBoss - postUniforms.uBoss.value) * Math.min(1, clampedDt * 2.5);
+    }
+
     if (causticsUniforms) {
       causticsUniforms.uTime.value = totalTime;
-      const targetBoss = bossMode ? 1.0 : 0.0;
       causticsUniforms.uBoss.value += (targetBoss - causticsUniforms.uBoss.value) * Math.min(1, clampedDt * 2.5);
     }
     if (causticsMesh) causticsMesh.visible = !lowPerf;
@@ -798,11 +1003,15 @@ const FX3D = (() => {
 
   return {
     init,
+    isEnabled,
     resize,
     burst,
     spark,
     trail,
     ring,
+    setBullets,
+    gemPickup,
+    bossWarningPulse,
     lightning,
     evolutionSwirl,
     confettiShower,

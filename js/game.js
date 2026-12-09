@@ -59,7 +59,7 @@ const Game = (() => {
     r.setProperty('--gh', cssH    + 'px');
     
     // 同步 Three.js FX 畫布尺寸
-    if (typeof FX3D !== 'undefined') FX3D.resize(cssLeft, cssTop, cssW, cssH, _dpr);
+    if (typeof FX3D !== 'undefined') FX3D.resize(cssLeft, cssTop, cssW, cssH);
 
     // 動態量測 HUD 高度（轉換回邏輯座標比例）
     const hudEl = document.getElementById('hud');
@@ -78,7 +78,7 @@ const Game = (() => {
   // ── HUD 頂部安全邊距（避免遊戲物件被頂部 HUD 覆蓋）─────
   let HUD_SAFE = 88; // HUD 頂部安全邊距（CSS px），由 resizeCanvas() 動態量測更新
 
-  if (typeof FX3D !== 'undefined') FX3D.init(document.getElementById('fx-canvas'));
+  if (typeof FX3D !== 'undefined') FX3D.init(document.getElementById('fx-canvas'), canvas);
   resizeCanvas();
 
   // ── State ───────────────────────────────────
@@ -268,7 +268,7 @@ const Game = (() => {
 
   let player, enemies, bullets, bossBullets, gems, items, floatTexts, deathEffects, hitEffects, lightningEffects;
   let pendingItemType = null;
-  let gameTime, kills, xp, xpToNext, playerLevel;
+  let gameTime = 0, kills = 0, xp = 0, xpToNext = 6, playerLevel = 1;
   let pendingLevelUps = 0; // 待處理升級佇列
   let spawnTimer, spawnInterval, diffTimer, diffStep;
   let bossHpBonus;
@@ -877,7 +877,7 @@ const Game = (() => {
           Quiz.show(chosenLevel, playerLevel, () => {
             applyItem(capturedType);
             resumeGame();
-          }, '✨ 道具考驗！');
+          }, '道具考驗！');
           return;
         }
       }
@@ -886,7 +886,12 @@ const Game = (() => {
 
     // Collect XP gems
     let xpGained = 0;
-    for (const g of gems) { if (g.collected) xpGained += g.value; }
+    for (const g of gems) {
+      if (g.collected) {
+        xpGained += g.value;
+        if (typeof FX3D !== 'undefined' && !isLowPerf()) FX3D.gemPickup(g.x, g.y, g.value);
+      }
+    }
     if (xpGained > 0) {
       xp += Math.round(xpGained * (player.xpMultiplier || 1));
       while (xp >= xpToNext) {
@@ -1484,6 +1489,9 @@ const Game = (() => {
     lastTimestamp = timestamp;
     _bgDt = dt;
     bossWarningAnim.age += dt * 1000;
+    if (typeof FX3D !== 'undefined') {
+      FX3D.bossWarningPulse(gW / 2, gH / 2, bossWarningAnim.age / 1000);
+    }
     render();
     if (bossWarningAnim.age >= bossWarningAnim.duration) {
       const defIdx = bossWarningAnim.defIdx;
@@ -1837,7 +1845,9 @@ const Game = (() => {
 
   // ── 效能模式：物件總量多時跳過耗效能的特效 ──────
   function isLowPerf() {
-    return autoLowPerf || (enemies.length + bullets.length + bossBullets.length + gems.length > 150);
+    if (autoLowPerf) return true;
+    if (!enemies || !bullets || !bossBullets || !gems) return false;
+    return (enemies.length + bullets.length + bossBullets.length + gems.length > 150);
   }
 
   // ── Rendering ───────────────────────────────
@@ -1861,11 +1871,13 @@ const Game = (() => {
     // Draw XP gems
     for (const g of gems) drawGem(g);
 
-    // Draw bullets (with trail)
-    for (const b of bullets) drawBullet(b);
-
-    // Draw boss bullets (red)
-    for (const bb of bossBullets) drawBossBullet(bb);
+    // Draw bullets (Three.js 發光能量彈或 2D 備援)
+    if (typeof FX3D !== 'undefined' && FX3D.isEnabled()) {
+      FX3D.setBullets(bullets, bossBullets);
+    } else {
+      for (const b of bullets) drawBullet(b);
+      for (const bb of bossBullets) drawBossBullet(bb);
+    }
 
     // Draw enemies
     for (const e of enemies) drawEnemy(e);
@@ -2964,9 +2976,32 @@ const Game = (() => {
     window._syncJoystickPointer();
   }
 
+  // ── Menu Live Ocean Loop ─────────────────────
+  let menuLastTs = 0;
+  function startMenuLoop() {
+    if (state !== 'MENU') return;
+    menuLastTs = performance.now();
+    const tickMenu = (ts) => {
+      if (state !== 'MENU') return;
+      const dt = Math.min((ts - menuLastTs) / 1000, 0.05);
+      menuLastTs = ts;
+      _bgDt = dt;
+      gameTime += dt;
+      ctx.setTransform(_dpr, 0, 0, _dpr, 0, 0);
+      ctx.clearRect(0, 0, gW, gH);
+      drawBackground();
+      if (typeof FX3D !== 'undefined') FX3D.update(dt, false);
+      rafId = requestAnimationFrame(tickMenu);
+    };
+    cancelAnimationFrame(rafId);
+    rafId = requestAnimationFrame(tickMenu);
+  }
+
   // ── Menu & Button Events ──────────────────────
   function init() {
     Sprites.load();     // pre-load image assets
+    initDecorations();  // 主選單背景也需要海底裝飾
+    startMenuLoop();    // 啟動主選單 Three.js 動態深海背景
     Audio.initVoices(); // pre-load TTS voice list
     Audio.preloadBgm(); // pre-load MP3 background music
     // 等第一次用戶互動後才播 menu BGM（瀏覽器 autoplay 政策）
@@ -3007,7 +3042,9 @@ const Game = (() => {
       hideEl('screen-gameover');
       showHighScore();
       Panels.updateReviewBadge();
+      state = 'MENU';
       showEl('screen-menu');
+      startMenuLoop();
     });
 
     document.getElementById('btn-clear-restart').addEventListener('click', () => {
@@ -3021,7 +3058,9 @@ const Game = (() => {
       hideEl('screen-gameclear');
       showHighScore();
       Panels.updateReviewBadge();
+      state = 'MENU';
       showEl('screen-menu');
+      startMenuLoop();
     });
 
     document.getElementById('btn-sound').addEventListener('click', () => {
@@ -3066,6 +3105,7 @@ const Game = (() => {
       showHighScore();
       Panels.updateReviewBadge();
       showEl('screen-menu');
+      startMenuLoop();
     });
 
     window.addEventListener('keydown', e => {
