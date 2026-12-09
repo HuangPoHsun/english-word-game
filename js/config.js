@@ -61,13 +61,13 @@ const Config = (() => {
   // single=單發 | fan3=3顆扇形 | sideways=左右橫向 | homing=追蹤
   // ring8=360°8顆 | double=2快速 | spiral5=5螺旋
   const BOSS_DEFS = [
-    { level: 5,  emoji: '🐊', name: '鱷魚船長',   hp: 30,  speed: 48,  radius: 34, movement: 'direct', xpDrop: 40,  damage: 2, shootCooldown: 3,   shootPattern: 'single',   spriteKey: 'boss_crocodile'    },
-    { level: 10, emoji: '🦑', name: '大烏賊',     hp: 83,  speed: 60,  radius: 34, movement: 'direct', xpDrop: 60,  damage: 2, shootCooldown: 3.5, shootPattern: 'fan3',     spriteKey: 'boss_squid_big'    },
-    { level: 15, emoji: '🦀', name: '巨蟹將軍',   hp: 120, speed: 52,  radius: 34, movement: 'direct', xpDrop: 80,  damage: 2, shootCooldown: 4.5, shootPattern: 'sideways', spriteKey: 'boss_crab'         },
-    { level: 20, emoji: '🐊', name: '深海鱷魚王', hp: 165, speed: 65,  radius: 34, movement: 'direct', xpDrop: 100, damage: 3, shootCooldown: 2.5, shootPattern: 'homing',   spriteKey: 'boss_deep_croc'    },
-    { level: 25, emoji: '🐙', name: '章魚大王',   hp: 225, speed: 58,  radius: 34, movement: 'direct', xpDrop: 120, damage: 3, shootCooldown: 5,   shootPattern: 'ring8',    spriteKey: 'boss_octopus_king' },
-    { level: 30, emoji: '🦈', name: '鯊魚霸主',   hp: 300, speed: 70,  radius: 34, movement: 'direct', xpDrop: 160, damage: 3, shootCooldown: 1.8, shootPattern: 'double',   spriteKey: 'boss_shark'        },
-    { level: 35, emoji: '👾', name: '海底大魔王', hp: 390, speed: 62,  radius: 34, movement: 'direct', xpDrop: 200, damage: 4, shootCooldown: 2.5, shootPattern: 'spiral5',  spriteKey: 'boss_final'        },
+    { level: 5,  emoji: '🐊', name: '鱷魚船長',   hp: 55,  speed: 58,  radius: 34, movement: 'direct', xpDrop: 40,  damage: 2, shootCooldown: 2.4, shootPattern: 'single',   spriteKey: 'boss_crocodile'    },
+    { level: 10, emoji: '🦑', name: '大烏賊',     hp: 150, speed: 70,  radius: 34, movement: 'direct', xpDrop: 60,  damage: 2, shootCooldown: 2.6, shootPattern: 'fan3',     spriteKey: 'boss_squid_big'    },
+    { level: 15, emoji: '🦀', name: '巨蟹將軍',   hp: 240, speed: 64,  radius: 34, movement: 'direct', xpDrop: 80,  damage: 3, shootCooldown: 3.0, shootPattern: 'sideways', spriteKey: 'boss_crab'         },
+    { level: 20, emoji: '🐊', name: '深海鱷魚王', hp: 360, speed: 76,  radius: 34, movement: 'direct', xpDrop: 100, damage: 3, shootCooldown: 2.1, shootPattern: 'homing',   spriteKey: 'boss_deep_croc'    },
+    { level: 25, emoji: '🐙', name: '章魚大王',   hp: 500, speed: 72,  radius: 34, movement: 'direct', xpDrop: 120, damage: 3, shootCooldown: 3.2, shootPattern: 'ring8',    spriteKey: 'boss_octopus_king' },
+    { level: 30, emoji: '🦈', name: '鯊魚霸主',   hp: 680, speed: 88,  radius: 34, movement: 'direct', xpDrop: 160, damage: 4, shootCooldown: 1.5, shootPattern: 'double',   spriteKey: 'boss_shark'        },
+    { level: 35, emoji: '👾', name: '海底大魔王', hp: 900, speed: 82,  radius: 34, movement: 'direct', xpDrop: 200, damage: 4, shootCooldown: 1.8, shootPattern: 'spiral5',  spriteKey: 'boss_final'        },
   ];
 
   return { PLAYER, ENEMY_TYPES, XP_TABLE, BULLET, XP_GEM, DIFFICULTY, ORBIT, EXPLOSION, ITEMS, STORAGE_KEY, BOSS_DEFS };

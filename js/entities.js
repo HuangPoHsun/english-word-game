@@ -189,8 +189,10 @@ class Boss {
     this.wanderTimer = 0;
     this.type = 'megaboss';
     this.isBoss = true;
-    this.shootTimer = 0;   // 射擊冷卻計時器
+    this.shootTimer = 1.0; // 登場後 1 秒開始射擊
     this.spiralAngle = 0;  // 螺旋形射擊旋轉角（海底大魔王）
+    this.enraged = false;  // 血量低於 50% 進入狂暴階段
+    this.summonTimer = 5;  // 召喚小怪冷卻
     this.direction = 'down'; // 四方向圖片
   }
 

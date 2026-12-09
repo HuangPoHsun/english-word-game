@@ -37,11 +37,11 @@ const Quiz = (() => {
     if (badgeOverride) {
       badgeEl.textContent = badgeOverride;
     } else {
-      badgeEl.innerHTML = `⬆️ 升級！Lv.<span id="quiz-lv">${newLv}</span>`;
+      badgeEl.innerHTML = `<img src="assets/sprites/ui_xp.svg" class="inline-svg-icon" alt=""> 升級！Lv.<span id="quiz-lv">${newLv}</span>`;
     }
     wordEl.textContent = currentQ.word;
     hintEl.textContent = quizMode === 'boss'
-      ? '⚡ 只有一次機會！答對→整場魔王戰保證暴擊！'
+      ? '只有一次機會！答對即可獲得整場魔王戰保證暴擊！'
       : '以下哪個是正確的中文意思？';
     feedEl.className = 'quiz-feedback hidden'; feedEl.textContent = '';
     buildOpts(currentQ);
@@ -100,7 +100,7 @@ const Quiz = (() => {
     if (correct) {
       streak++;
       btn.classList.add('correct');
-      feedEl.textContent = streak >= 2 ? `🎉 答對了！🔥 連對 ${streak} 題！` : '🎉 答對了！';
+      feedEl.textContent = streak >= 2 ? `答對了！連對 ${streak} 題！` : '答對了！';
       feedEl.className = 'quiz-feedback correct-fb';
       Audio.playHit(1);
       // Show word-reveal overlay, play TTS, wait for user to click ✓
@@ -118,13 +118,13 @@ const Quiz = (() => {
         wrCnEl.textContent = q.translation;
         // Boss模式：按鈕立即開放（不等TTS），繼續戰鬥
         if (quizMode === 'boss') {
-          wrCloseBtn.textContent = '⚔️ 繼續戰鬥！';
+          wrCloseBtn.textContent = '繼續戰鬥！';
           wrCloseBtn.disabled = false;
           Audio.speakAsync(q.word).then(() => {
             if (q.translation) Audio.speakChinese(q.translation);
           });
         } else {
-          wrCloseBtn.textContent = '✓ 繼續升級';
+          wrCloseBtn.textContent = '繼續升級';
           wrCloseBtn.disabled = true;  // enabled only after TTS plays
           // 播英文 → 中文，共重複兩次，讓孩子充分吸收
           (async () => {
@@ -147,7 +147,7 @@ const Quiz = (() => {
           revealEl.classList.add('hidden');
           revealEl.classList.remove('active');
           if (window._syncJoystickPointer) window._syncJoystickPointer();
-          wrCloseBtn.textContent = '✓ 繼續升級'; // 重置按鈕文字
+          wrCloseBtn.textContent = '繼續升級'; // 重置按鈕文字
           onDone && onDone(true); // 傳 true 表示答對（boss模式需要）
         };
         wrCloseBtn.addEventListener('click', onClose);
@@ -155,7 +155,7 @@ const Quiz = (() => {
     } else {
       streak = 0;
       btn.classList.add('wrong');
-      feedEl.textContent = '❌ 再試一次！';
+      feedEl.textContent = '再試一次！';
       feedEl.className = 'quiz-feedback wrong-fb';
       Audio.playMiss();
       WrongWords.record(currentQ); // 記錄答錯單字

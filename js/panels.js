@@ -63,12 +63,11 @@ const Panels = (() => {
       el.innerHTML = '<div class="lb-empty">還沒有紀錄，快去挑戰吧！</div>';
       return;
     }
-    const medals = ['🥇', '🥈', '🥉'];
     el.innerHTML = list.map((entry, i) => `
       <div class="lb-entry">
-        <span class="lb-rank">${medals[i] || (i + 1)}</span>
+        <span class="lb-rank lb-rank-${i + 1}">#${i + 1}</span>
         <span class="lb-name">${escapeHtml(entry.name)}</span>
-        <span class="lb-score">💀${entry.kills}</span>
+        <span class="lb-score"><img src="assets/sprites/ui_skull.svg" class="inline-svg-icon-sm" alt=""> ${entry.kills}</span>
         <span class="lb-level">Lv.${entry.level}</span>
         <span class="lb-level" style="color:#aaa;font-size:0.75rem">${escapeHtml(entry.date)}</span>
       </div>
@@ -112,7 +111,7 @@ const Panels = (() => {
     rvQuizLocked = false;
 
     if (rvQuizIdx >= rvQuizItems.length) {
-      progEl.textContent = '🎉 練習完成！';
+      progEl.textContent = '練習完成！';
       wordEl.textContent = `答對 ${rvQuizCorrect} / ${rvQuizItems.length} 題`;
       document.getElementById('rv-quiz-speak').classList.add('hidden');
       optsEl.innerHTML = '';
@@ -145,11 +144,11 @@ const Panels = (() => {
           rvQuizCorrect++;
           btn.classList.add('correct');
           Audio.playHit(1);
-          fbEl.textContent = '🎉 答對了！';
+          fbEl.textContent = '答對了！';
         } else {
           btn.classList.add('wrong');
           Audio.playMiss();
-          fbEl.textContent = `❌ 正解：${item.translation}`;
+          fbEl.textContent = `正解：${item.translation}`;
         }
         fbEl.classList.remove('hidden');
         setTimeout(() => {
@@ -178,13 +177,13 @@ const Panels = (() => {
     const quizBtn = document.getElementById('rv-quiz-btn');
     if (quizBtn) quizBtn.disabled = list.length === 0;
     if (list.length === 0) {
-      el.innerHTML = '<div class="rv-empty">尚未有答錯的紀錄 🎉</div>';
+      el.innerHTML = '<div class="rv-empty">尚未有答錯的紀錄</div>';
       return;
     }
     el.innerHTML = list.map((item, i) =>
       `<div class="rv-item">
         <span class="rv-badge">×${item.wrongCount}</span>
-        <button class="rv-speak" data-idx="${i}" title="播放發音">🔊</button>
+        <button class="rv-speak" data-idx="${i}" title="播放發音"><img src="assets/sprites/ui_sound_on.svg" class="inline-svg-icon-sm" alt="發音"></button>
         <div class="rv-info">
           <span class="rv-word">${escapeHtml(item.word)}</span>
           ${item.phonetic ? `<span class="rv-phon">[${escapeHtml(item.phonetic)}]</span>` : ''}
@@ -224,7 +223,7 @@ const Panels = (() => {
     }
     el.innerHTML = list.map((item, i) =>
       `<div class="cw-item">
-        <button class="cw-speak" data-idx="${i}" title="播放發音">🔊</button>
+        <button class="cw-speak" data-idx="${i}" title="播放發音"><img src="assets/sprites/ui_sound_on.svg" class="inline-svg-icon-sm" alt="發音"></button>
         <span class="cw-word">${escapeHtml(item.word)}</span>
         <span class="cw-cn">${escapeHtml(item.translation)}</span>
         <button class="cw-del" data-idx="${i}">✕</button>
@@ -308,7 +307,7 @@ const Panels = (() => {
     document.getElementById('cw-export-btn').addEventListener('click', () => {
       Audio.playClick();
       const text = CustomWords.exportText();
-      if (!text) { alert('⚠️ 目前沒有任何單字可匯出'); return; }
+      if (!text) { alert('目前沒有任何單字可匯出'); return; }
       const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
       const url  = URL.createObjectURL(blob);
       const a    = document.createElement('a');
@@ -335,12 +334,12 @@ const Panels = (() => {
       const text = document.getElementById('cw-import-text').value;
       const result = CustomWords.importText(text);
       if (!result.ok) {
-        alert(`⚠️ ${result.error}`);
+        alert(result.error);
         return;
       }
       Audio.playHit(1);
       const skipMsg = result.skipped > 0 ? `（略過 ${result.skipped} 個重複）` : '';
-      alert(`✅ 匯入成功！新增 ${result.added} 個單字${skipMsg}，共 ${result.total} 個`);
+      alert(`匯入成功！新增 ${result.added} 個單字${skipMsg}，共 ${result.total} 個`);
       document.getElementById('cw-import-area').classList.add('hidden');
       renderCustomWordList();
     });

@@ -713,7 +713,8 @@ const Game = (() => {
           let actualDmg = b.damage;
           if (!b.isSplit && (player.bossCritBuff || (player.critChance > 0 && Math.random() < player.critChance))) {
             actualDmg = b.damage * 3;
-            addFloatText(e.x, e.y - 24, '💥 暴擊！');
+            addFloatText(e.x, e.y - 24, '暴擊！');
+            if (typeof FX3D !== 'undefined' && !isLowPerf()) FX3D.spark(e.x, e.y, '#fde047', 6);
           }
           e.takeDamage(actualDmg);
           b.hitEnemies.add(e.id);
@@ -795,7 +796,8 @@ const Game = (() => {
           let actualDmg = b.damage;
           if (!b.isSplit && (player.bossCritBuff || (player.critChance > 0 && Math.random() < player.critChance))) {
             actualDmg = b.damage * 3;
-            addFloatText(currentBoss.x, currentBoss.y - 30, '💥 暴擊！');
+            addFloatText(currentBoss.x, currentBoss.y - 30, '暴擊！');
+            if (typeof FX3D !== 'undefined' && !isLowPerf()) FX3D.spark(currentBoss.x, currentBoss.y, '#fbbf24', 8);
           }
           currentBoss.takeDamage(actualDmg);
           b.hitEnemies.add(currentBoss.id);
@@ -1000,7 +1002,7 @@ const Game = (() => {
     // Vampire: chance to heal 1 HP on kill
     if (player.vampireChance > 0 && Math.random() < player.vampireChance) {
       player.hp = Math.min(player.maxHp, player.hp + 1);
-      addFloatText(e.x, e.y - 20, '🧛 +1');
+      addFloatText(e.x, e.y - 20, '吸血 +1');
     }
     // 依怪物類型掉落對應顏色寶石：1綠 / 3紫 / 10鑽石（大魔王）
     let gemValue = 1;
@@ -1064,7 +1066,7 @@ const Game = (() => {
         bossHpBonus++;
         pendingLevelUps++;
       }
-      addFloatText(player.x, player.y - 50, `🧲 全收！+${total} XP`);
+      addFloatText(player.x, player.y - 50, `全收！+${total} XP`);
       if (typeof FX3D !== 'undefined') {
         FX3D.ring(player.x, player.y, '#38bdf8', 180, 0.55);
         FX3D.burst(player.x, player.y, '#38bdf8', 20, 220, 0.55);
@@ -1074,7 +1076,7 @@ const Game = (() => {
       // Snapshot alive enemies first to avoid modifying array mid-loop
       const alive = enemies.filter(e => !e.dead);
       for (const e of alive) { e.dead = true; count++; onEnemyDead(e); }
-      addFloatText(player.x, player.y - 50, `💣 全滅！×${count}`);
+      addFloatText(player.x, player.y - 50, `全滅！×${count}`);
       triggerShake(9, 0.35);
       if (typeof FX3D !== 'undefined') {
         FX3D.ring(player.x, player.y, '#ff5533', 320, 0.6);
@@ -1083,7 +1085,7 @@ const Game = (() => {
     } else if (type === 'heart') {
       const heal = Config.ITEMS.healAmount;
       player.hp = Math.min(player.maxHp, player.hp + heal);
-      addFloatText(player.x, player.y - 50, `💖 回復 +${heal} HP`);
+      addFloatText(player.x, player.y - 50, `回復 +${heal} HP`);
       if (typeof FX3D !== 'undefined') {
         FX3D.ring(player.x, player.y, '#f472b6', 110, 0.45);
         FX3D.burst(player.x, player.y, '#f472b6', 16, 160, 0.5);
@@ -1165,26 +1167,58 @@ const Game = (() => {
       b.isCritType = player.critChance > 0 || player.bossCritBuff;
       bullets.push(b);
     }
-    addFloatText(player.x, player.y - 50, '🌟 星爆！');
+    addFloatText(player.x, player.y - 50, '星爆！');
     Audio.playShoot();
     if (typeof FX3D !== 'undefined' && !isLowPerf()) {
-      FX3D.spark(player.x + Math.cos(baseAngle) * 20, player.y + Math.sin(baseAngle) * 20, '#7dd3fc', 3);
+      FX3D.spark(player.x, player.y, '#fde047', 14);
+      FX3D.ring(player.x, player.y, '#fde047', 130, 0.4);
     }
   }
 
-  // ── Boss Shooting ───────────────────────────
+  // ── Boss Shooting & Phase 2 Enrage ───────────
   function updateBossShooting(dt) {
     const boss = currentBoss;
     if (!boss || boss.dead || boss.frozenTimer > 0) return;
     const def = Config.BOSS_DEFS[boss.defIdx];
+
+    // 血量低於 50% 進入狂暴階段（移速+35%、射速加快、彈幕升級）
+    if (!boss.enraged && boss.hp <= boss.maxHp * 0.5) {
+      boss.enraged = true;
+      boss.speed = Math.round(boss.baseSpeed * 1.35);
+      addFloatText(boss.x, boss.y - 55, `${boss.name} 狂暴化！`);
+      triggerShake(7, 0.28);
+      if (typeof FX3D !== 'undefined') {
+        FX3D.ring(boss.x, boss.y, '#ff2244', 190, 0.55);
+        FX3D.burst(boss.x, boss.y, '#ff3b5c', 22, 220, 0.55);
+      }
+    }
+
+    // 定時召喚小怪支援（場上最多 6 隻，避免過度擁擠）
+    boss.summonTimer -= dt;
+    if (boss.summonTimer <= 0) {
+      boss.summonTimer = boss.enraged ? 6.5 : 8.5;
+      if (enemies.length < 6) {
+        const summonCount = boss.enraged ? 3 : 2;
+        const pool = ['slime', 'bat', 'crab'];
+        for (let i = 0; i < summonCount; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const dist = 65 + Math.random() * 35;
+          const mx = Math.max(40, Math.min(gW - 40, boss.x + Math.cos(ang) * dist));
+          const my = Math.max(HUD_SAFE + 40, Math.min(gH - 40, boss.y + Math.sin(ang) * dist));
+          const mType = pool[Math.floor(Math.random() * pool.length)];
+          enemies.push(new Enemy(enemyIdCounter++, mType, mx, my, 0));
+        }
+      }
+    }
+
     boss.shootTimer -= dt;
     if (boss.shootTimer > 0) return;
-    boss.shootTimer = def.shootCooldown;
+    boss.shootTimer = boss.enraged ? def.shootCooldown * 0.7 : def.shootCooldown;
     fireBossPattern(boss, def.shootPattern);
   }
 
   function fireBossPattern(boss, pattern) {
-    const SPD = 130; // 子彈速度（兒童友善，不要太快）
+    const SPD = boss.enraged ? 205 : 165; // 狂暴後彈速提升
     const dx = player.x - boss.x, dy = player.y - boss.y;
     const len = Math.sqrt(dx * dx + dy * dy);
     const angle = len > 0 ? Math.atan2(dy, dx) : 0;
@@ -1194,39 +1228,52 @@ const Game = (() => {
     }
 
     if (pattern === 'single') {
-      bossBullets.push(mkBB(Math.cos(angle) * SPD, Math.sin(angle) * SPD, false));
+      const offs = boss.enraged ? [-0.28, 0, 0.28] : [0];
+      offs.forEach(off => {
+        const a = angle + off;
+        bossBullets.push(mkBB(Math.cos(a) * SPD, Math.sin(a) * SPD, false));
+      });
 
     } else if (pattern === 'fan3') {
-      [-0.38, 0, 0.38].forEach(off => {
+      const offs = boss.enraged ? [-0.56, -0.28, 0, 0.28, 0.56] : [-0.38, 0, 0.38];
+      offs.forEach(off => {
         const a = angle + off;
         bossBullets.push(mkBB(Math.cos(a) * SPD, Math.sin(a) * SPD, false));
       });
 
     } else if (pattern === 'sideways') {
-      // 朝玩家方向左右各偏 30 度角發射
-      [angle + Math.PI / 6, angle - Math.PI / 6].forEach(a => {
+      const offs = boss.enraged ? [-Math.PI / 4, 0, Math.PI / 4] : [-Math.PI / 6, Math.PI / 6];
+      offs.forEach(off => {
+        const a = angle + off;
         bossBullets.push(mkBB(Math.cos(a) * SPD, Math.sin(a) * SPD, false));
       });
 
     } else if (pattern === 'homing') {
       bossBullets.push(mkBB(Math.cos(angle) * SPD, Math.sin(angle) * SPD, true));
+      if (boss.enraged) {
+        bossBullets.push(mkBB(Math.cos(angle + 0.35) * SPD, Math.sin(angle + 0.35) * SPD, false));
+        bossBullets.push(mkBB(Math.cos(angle - 0.35) * SPD, Math.sin(angle - 0.35) * SPD, false));
+      }
 
     } else if (pattern === 'ring8') {
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2;
+      const count = boss.enraged ? 12 : 8;
+      for (let i = 0; i < count; i++) {
+        const a = (i / count) * Math.PI * 2;
         bossBullets.push(mkBB(Math.cos(a) * SPD, Math.sin(a) * SPD, false));
       }
 
     } else if (pattern === 'double') {
-      [-0.18, 0.18].forEach(off => {
+      const offs = boss.enraged ? [-0.28, 0, 0.28] : [-0.18, 0.18];
+      offs.forEach(off => {
         const a = angle + off;
         bossBullets.push(mkBB(Math.cos(a) * SPD * 1.35, Math.sin(a) * SPD * 1.35, false));
       });
 
     } else if (pattern === 'spiral5') {
+      const count = boss.enraged ? 8 : 5;
       boss.spiralAngle += Math.PI * 0.4; // 每次旋轉 72°，形成螺旋
-      for (let i = 0; i < 5; i++) {
-        const a = boss.spiralAngle + (i / 5) * Math.PI * 2;
+      for (let i = 0; i < count; i++) {
+        const a = boss.spiralAngle + (i / count) * Math.PI * 2;
         bossBullets.push(mkBB(Math.cos(a) * SPD, Math.sin(a) * SPD, false));
       }
     }
@@ -1330,7 +1377,7 @@ const Game = (() => {
         // 進化：最大敵人數 +10（固定 800×600 畫布，不再依螢幕比例縮放）
         const _inc = 10;
         maxEnemies += _inc;
-        setTimeout(() => addFloatText(player.x, player.y + 60, `⚠️ 敵軍增援！上限+${_inc}`), 1800);
+        setTimeout(() => addFloatText(player.x, player.y + 60, `敵軍增援！上限+${_inc}`), 1800);
         evolutionAnim = { age: 0, duration: 2800, fromEmoji, toEmoji, toName, hpGain,
           fromSpriteKey: getPlayerSpriteKey(lv - 1), toSpriteKey: getPlayerSpriteKey(lv) };
         if (typeof FX3D !== 'undefined') FX3D.confettiShower();
@@ -1458,16 +1505,16 @@ const Game = (() => {
       (correct) => {
         if (correct) {
           player.bossCritBuff = true;
-          addFloatText(player.x, player.y - 70, '⚡ 暴擊爆發！');
+          addFloatText(player.x, player.y - 70, '暴擊爆發！');
         } else {
-          addFloatText(player.x, player.y - 50, '💔 錯失暴擊機會...');
+          addFloatText(player.x, player.y - 50, '錯失暴擊機會...');
         }
         spawnBoss(defIdx);
         state = 'PLAYING';
         lastTimestamp = performance.now();
         rafId = requestAnimationFrame(loop);
       },
-      '⚔️ 大魔王降臨！答對得暴擊爆發！',
+      '大魔王降臨！答對得暴擊爆發！',
       'boss'
     );
   }
@@ -1483,10 +1530,14 @@ const Game = (() => {
     else if (side === 2) { sx = Math.random() * W; sy = H + margin; }
     else                 { sx = -margin;             sy = Math.random() * H; }
     currentBoss = new Boss(enemyIdCounter++, defIdx, sx, sy);
+    if (bossHpBonus > 0) {
+      currentBoss.hp += bossHpBonus * 15;
+      currentBoss.maxHp = currentBoss.hp;
+    }
     bossActive = true;
     Audio.playBossBgMusic();
     updateBossHPBar();
-    addFloatText(W / 2, H / 2 - 60, `⚔️ ${currentBoss.name} 登場！`);
+    addFloatText(W / 2, H / 2 - 60, `${currentBoss.name} 登場！`);
     if (typeof FX3D !== 'undefined') {
       FX3D.setBossMode(true);
       FX3D.ring(W / 2, H / 2, '#ff3b5c', 260, 0.7);
@@ -1500,7 +1551,7 @@ const Game = (() => {
     // 吸血：擊殺大魔王也有機率回血
     if (player.vampireChance > 0 && Math.random() < player.vampireChance) {
       player.hp = Math.min(player.maxHp, player.hp + 1);
-      addFloatText(currentBoss.x, currentBoss.y - 20, '🧛 +1');
+      addFloatText(currentBoss.x, currentBoss.y - 20, '吸血 +1');
     }
     // 清除大魔王子彈＆暴擊爆發 buff
     bossBullets = [];
@@ -1960,19 +2011,19 @@ const Game = (() => {
         ctx.shadowBlur = 24;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(`✨ 進化！`, cx, cy - 175);
+        ctx.fillText(`進化！`, cx, cy - 175);
         ctx.font = 'bold 42px sans-serif';
         ctx.fillStyle = '#ffe0a0';
         ctx.shadowColor = '#ffaa00';
-        ctx.fillText(`${toEmoji} ${toName}`, cx, cy - 120);
+        ctx.fillText(toName, cx, cy - 120);
         ctx.font = 'bold 30px sans-serif';
         ctx.fillStyle = 'white';
         ctx.shadowColor = '#aad4ff';
-        ctx.fillText(`${fromEmoji} → ${toEmoji}`, cx, cy - 72);
+        ctx.fillText(`最大生命提升`, cx, cy - 72);
         ctx.font = 'bold 26px sans-serif';
         ctx.fillStyle = '#ff6b8a';
         ctx.shadowColor = '#ff0044';
-        ctx.fillText(`❤️ +${hpGain}`, cx, cy - 30);
+        ctx.fillText(`+${hpGain} HP`, cx, cy - 30);
         ctx.restore();
       }
     }
@@ -2370,7 +2421,7 @@ const Game = (() => {
     ctx.font = `bold ${Math.round(54 * warnScale)}px "Segoe UI", sans-serif`;
     ctx.shadowColor = '#ff0000'; ctx.shadowBlur = 28;
     ctx.fillStyle = '#ffee00';
-    ctx.fillText('⚠️ BOSS 來襲！', cx, cy - 90 + bounce);
+    ctx.fillText('BOSS 來襲！', cx, cy - 90 + bounce);
 
     // Boss 圖片（優先使用精靈圖，從小放大飛入）
     const bossScale = Math.min(1, age / 1400) * 1.0;
@@ -2438,11 +2489,11 @@ const Game = (() => {
       ctx.font = 'bold 48px "Segoe UI", sans-serif';
       ctx.fillStyle = '#FFD700';
       ctx.shadowColor = '#ff8c00'; ctx.shadowBlur = 28;
-      ctx.fillText('🎉 太厲害了！', W / 2, H / 2 - 55);
+      ctx.fillText('太厲害了！', W / 2, H / 2 - 55);
       ctx.font = 'bold 33px "Segoe UI", sans-serif';
       ctx.fillStyle = '#ffe0a0';
       ctx.shadowColor = '#ff6600'; ctx.shadowBlur = 18;
-      ctx.fillText(`打倒了 ${emoji} ${name}！`, W / 2, H / 2 + 8);
+      ctx.fillText(`打倒了 ${name}！`, W / 2, H / 2 + 8);
       ctx.restore();
     }
   }
