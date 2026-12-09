@@ -1126,35 +1126,63 @@ body {
 }
 
 .go-card {
-  background: white;
+  background: linear-gradient(160deg, rgba(10, 26, 58, 0.92), rgba(6, 16, 38, 0.96));
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1.5px solid rgba(248, 113, 113, 0.42);
   border-radius: 24px;
-  padding: 32px 36px;
-  max-width: 380px;
+  padding: 28px 30px;
+  max-width: 390px;
   width: 90%;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 16px;
+  gap: 14px;
   text-align: center;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.65), 0 0 28px rgba(239, 68, 68, 0.16);
+  animation: cardPopIn 0.22s ease-out;
 }
 
 .go-title {
-  font-size: 2rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: 1.9rem;
   font-weight: 900;
-  color: #d63031;
+  color: #fca5a5;
+  text-shadow: 0 2px 12px rgba(239, 68, 68, 0.45);
+}
+
+.go-stats-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  padding: 12px 16px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(125, 211, 252, 0.18);
+  border-radius: 16px;
 }
 
 .go-stat {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   font-size: 1rem;
-  color: #555;
-  font-weight: bold;
+  color: #e2e8f0;
+  font-weight: 700;
 }
 
 .go-record {
-  font-size: 1.3rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 1.2rem;
   font-weight: 900;
-  color: #f39c12;
+  color: #fde047;
+  text-shadow: 0 0 12px rgba(250, 204, 21, 0.45);
   animation: pulse 0.8s ease-in-out infinite;
 }
 
@@ -1172,40 +1200,50 @@ body {
 
 /* ── Game Clear ─────────────────────────────── */
 .gc-card {
-  background: linear-gradient(135deg, #fff9e6 0%, #fff3cc 100%);
+  background: linear-gradient(160deg, rgba(16, 28, 60, 0.94), rgba(8, 16, 38, 0.97));
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   border-radius: 24px;
-  padding: 32px 36px;
-  max-width: 380px;
+  padding: 30px 32px;
+  max-width: 390px;
   width: 90%;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 14px;
   text-align: center;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
-  border: 3px solid #f1c40f;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.65), 0 0 32px rgba(250, 204, 21, 0.22);
+  border: 2px solid rgba(250, 204, 21, 0.65);
+  animation: cardPopIn 0.22s ease-out;
 }
 
-.gc-crown {
-  font-size: 3.5rem;
+.gc-trophy-img {
+  width: 64px;
+  height: 64px;
+  object-fit: contain;
   animation: pulse 1s ease-in-out infinite;
 }
 
 .gc-title {
   font-size: 2rem;
   font-weight: 900;
-  color: #e67e22;
+  color: #fde047;
+  text-shadow: 0 2px 12px rgba(250, 204, 21, 0.4);
 }
 
 .gc-subtitle {
   font-size: 1rem;
-  color: #7f8c8d;
+  color: #bae6fd;
   font-weight: bold;
 }
 
 .gc-stat {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   font-size: 1rem;
-  color: #555;
+  color: #e2e8f0;
   font-weight: bold;
 }
 
