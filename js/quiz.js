@@ -8,6 +8,7 @@ const Quiz = (() => {
   let currentQ = null;
   let canAnswer = true;
   let quizMode = 'level'; // 'level' | 'item' | 'boss'
+  let streak = 0;
 
   const overlay    = document.getElementById('quiz-overlay');
   const badgeEl    = document.getElementById('quiz-badge');
@@ -58,6 +59,7 @@ const Quiz = (() => {
   const usedPerLevel = {};
   function resetUsed() {
     Object.keys(usedPerLevel).forEach(k => delete usedPerLevel[k]);
+    streak = 0;
   }
 
   function pickQ() {
@@ -96,8 +98,9 @@ const Quiz = (() => {
     canAnswer = false;
     Audio.playClick();
     if (correct) {
+      streak++;
       btn.classList.add('correct');
-      feedEl.textContent = '🎉 答對了！';
+      feedEl.textContent = streak >= 2 ? `🎉 答對了！🔥 連對 ${streak} 題！` : '🎉 答對了！';
       feedEl.className = 'quiz-feedback correct-fb';
       Audio.playHit(1);
       // Show word-reveal overlay, play TTS, wait for user to click ✓
@@ -150,6 +153,7 @@ const Quiz = (() => {
         wrCloseBtn.addEventListener('click', onClose);
       }, 500);
     } else {
+      streak = 0;
       btn.classList.add('wrong');
       feedEl.textContent = '❌ 再試一次！';
       feedEl.className = 'quiz-feedback wrong-fb';
@@ -171,6 +175,25 @@ const Quiz = (() => {
       }
     }
   }
+
+  // 鍵盤快捷操作：1/2/3 選答案、R/S 聽發音、Enter/Space 繼續升級
+  document.addEventListener('keydown', e => {
+    if (revealEl.classList.contains('active')) {
+      if ((e.key === 'Enter' || e.key === ' ') && !wrCloseBtn.disabled) {
+        e.preventDefault();
+        wrCloseBtn.click();
+      }
+      return;
+    }
+    if (!overlay.classList.contains('active')) return;
+    if (e.key === '1' || e.key === '2' || e.key === '3') {
+      const idx = parseInt(e.key, 10) - 1;
+      const btns = optsEl.querySelectorAll('.quiz-opt-btn');
+      if (btns[idx]) btns[idx].click();
+    } else if (e.key === 'r' || e.key === 'R' || e.key === 's' || e.key === 'S') {
+      soundBtn.click();
+    }
+  });
 
   return { show, hide, resetUsed };
 })();

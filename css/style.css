@@ -6,6 +6,12 @@
   box-sizing: border-box;
   margin: 0;
   padding: 0;
+  touch-action: manipulation;     /* 關閉所有元素的雙擊放大，同時保留列表滾動 */
+}
+
+html {
+  touch-action: none;
+  -webkit-text-size-adjust: 100%;
 }
 
 .hidden {
@@ -25,6 +31,7 @@ body {
 
 #game-canvas {
   position: fixed;
+  z-index: 1;
   /* width/height/top/left 由 JS resizeCanvas() 動態設定，填滿 viewport */
   display: block;
   touch-action: none;             /* 防止 iOS 雙擊放大 */
@@ -33,6 +40,14 @@ body {
   user-select: none;
   pointer-events: none;           /* 讓 touch 事件穿透到 joyZone */
   image-rendering: auto;          /* 縮放後保持清晰（不用 pixelated 避免鋸齒）*/
+}
+
+#fx-canvas {
+  position: fixed;
+  z-index: 2;
+  display: block;
+  pointer-events: none;
+  touch-action: none;
 }
 
 /* ── Overlay base（對齊畫布區域，由 JS --gx/--gy/--gw/--gh 控制）── */
@@ -57,13 +72,15 @@ body {
   display: flex;
 }
 
-/* ── HUD（頂部覆蓋層，支援多排自適應）─────── */
+/* ── HUD（頂部懸浮膠囊式設計，釋放海底視野）─────── */
 #hud {
   position: fixed;
   left:   var(--gx, 0px);   /* 對齊 canvas 左緣 */
   top:    var(--gy, 0px);   /* 對齊 canvas 頂緣 */
   width:  var(--gw, 100vw); /* 與 canvas 同寬 */
   height: auto;
+  padding: 3px clamp(8px, 1.8vw, 16px) 0;
+  gap: 6px;
   pointer-events: none;
   z-index: 7;
   display: flex;
@@ -74,16 +91,18 @@ body {
   display: none;
 }
 
-/* ── 第一排：HP / XP / 操控按鈕 ── */
+/* ── 第一排：懸浮玻璃膠囊（HP / XP / 操控按鈕）── */
 #hud-row1 {
   display: flex;
   align-items: center;
-  padding: clamp(5px, 1.1vh, 10px) clamp(8px, 2vw, 18px);
-  gap: clamp(5px, 1.4vw, 12px);
-  background: rgba(0, 0, 15, 0.78);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  border-bottom: 1px solid rgba(255,255,255,0.08);
+  padding: clamp(6px, 1.1vh, 9px) clamp(10px, 2vw, 16px);
+  gap: clamp(8px, 1.6vw, 14px);
+  background: linear-gradient(135deg, rgba(6, 18, 42, 0.78), rgba(10, 28, 60, 0.68));
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  border-radius: 14px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.08);
   pointer-events: auto;
 }
 
@@ -112,51 +131,63 @@ body {
 #hp-bar-bg {
   flex: 1;
   min-width: 44px;
-  height: clamp(9px, 1.5vh, 16px);
-  background: rgba(255, 255, 255, 0.2);
-  border-radius: 8px;
+  height: clamp(10px, 1.6vh, 16px);
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
   overflow: hidden;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.35);
 }
 
 #hp-bar-fill {
   height: 100%;
-  background: linear-gradient(90deg, #e74c3c, #ff6b6b);
-  border-radius: 8px;
-  transition: width 0.2s;
+  background: linear-gradient(90deg, #ef4444, #fb7185);
+  border-radius: 999px;
+  box-shadow: 0 0 10px rgba(251, 113, 133, 0.5);
+  transition: width 0.2s ease-out;
   width: 100%;
 }
 
 #hp-text {
-  color: white;
-  font-size: clamp(0.7rem, 1.6vw, 0.88rem);
-  font-weight: bold;
+  color: #ffe4e6;
+  font-size: clamp(0.72rem, 1.6vw, 0.86rem);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
   flex-shrink: 0;
-  min-width: 28px;
+  min-width: 30px;
 }
 
 #xp-bar-bg {
   flex: 1;
   min-width: 44px;
-  height: clamp(9px, 1.5vh, 16px);
-  background: rgba(255, 255, 255, 0.15);
-  border-radius: 8px;
+  height: clamp(10px, 1.6vh, 16px);
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  border-radius: 999px;
   overflow: hidden;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.35);
 }
 
 #xp-bar-fill {
   height: 100%;
-  background: linear-gradient(90deg, #6c5ce7, #a29bfe);
-  border-radius: 8px;
-  transition: width 0.3s;
+  background: linear-gradient(90deg, #38bdf8, #818cf8, #c084fc);
+  border-radius: 999px;
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.55);
+  transition: width 0.28s ease-out;
   width: 0%;
 }
 
 #lv-display {
-  color: #a29bfe;
-  font-size: clamp(0.7rem, 1.6vw, 0.88rem);
-  font-weight: bold;
+  color: #e0f2fe;
+  background: rgba(56, 189, 248, 0.2);
+  border: 1px solid rgba(125, 211, 252, 0.4);
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: clamp(0.68rem, 1.5vw, 0.82rem);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 8px rgba(56, 189, 248, 0.45);
   flex-shrink: 0;
-  min-width: 36px;
 }
 
 /* 🔊 ⏸ 按鈕組 — 永遠靠右、不壓縮 */
@@ -164,15 +195,15 @@ body {
   display: flex;
   gap: 6px;
   flex-shrink: 0;
-  margin-left: 4px;
+  margin-left: 2px;
 }
 
 .btn-pause {
-  width: clamp(30px, 5vw, 38px);
-  height: clamp(30px, 5vw, 38px);
-  border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.5);
-  background: rgba(255, 255, 255, 0.15);
+  width: clamp(30px, 4.6vw, 36px);
+  height: clamp(30px, 4.6vw, 36px);
+  border-radius: 12px;
+  border: 1px solid rgba(125, 211, 252, 0.35);
+  background: rgba(15, 35, 70, 0.72);
   color: white;
   font-size: clamp(0.85rem, 2vw, 1rem);
   cursor: pointer;
@@ -180,38 +211,57 @@ body {
   align-items: center;
   justify-content: center;
   touch-action: manipulation;
-  transition: background 0.15s;
+  transition: background 0.15s, transform 0.1s;
   flex-shrink: 0;
 }
 
 .btn-pause:hover {
-  background: rgba(255, 255, 255, 0.3);
+  background: rgba(56, 189, 248, 0.28);
+}
+.btn-pause:active {
+  transform: scale(0.94);
 }
 
-/* ── 第二排：計時 / 擊殺 ── */
+/* ── 第二排：懸浮計時 / 擊殺小膠囊 ── */
 #hud-row2 {
   display: flex;
   align-items: center;
-  gap: clamp(10px, 3vw, 22px);
-  padding: 3px clamp(8px, 2vw, 18px) 4px;
-  background: rgba(0, 0, 10, 0.55);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
-  border-bottom: 1px solid rgba(255,255,255,0.05);
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px;
+  background: transparent;
   pointer-events: none;
 }
 
 #timer-display {
-  color: white;
-  font-size: clamp(0.82rem, 1.9vw, 1rem);
-  font-weight: 900;
-  text-shadow: 0 0 8px rgba(255, 255, 255, 0.4);
+  color: #f8fafc;
+  background: rgba(6, 18, 42, 0.68);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  padding: 3px 12px;
+  font-size: clamp(0.76rem, 1.7vw, 0.92rem);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
 }
 
 #kill-count {
-  color: #ffd32a;
-  font-size: clamp(0.78rem, 1.8vw, 0.95rem);
-  font-weight: bold;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #fde047;
+  background: rgba(6, 18, 42, 0.68);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(253, 224, 71, 0.28);
+  border-radius: 999px;
+  padding: 3px 11px;
+  font-size: clamp(0.76rem, 1.7vw, 0.92rem);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
 }
 
 /* ── Menu Screen ────────────────────────────── */
@@ -236,12 +286,12 @@ body {
   max-width: 500px;
   padding: clamp(12px, calc(var(--svh, 1vh) * 3), 22px) clamp(16px, 4vw, 32px);
   box-sizing: border-box;
-  background: rgba(10, 20, 50, 0.82);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255,255,255,0.12);
-  border-radius: 24px;
-  box-shadow: 0 8px 40px rgba(0,0,0,0.5);
+  background: linear-gradient(160deg, rgba(10, 26, 58, 0.88), rgba(6, 16, 38, 0.92));
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(94, 234, 212, 0.24);
+  border-radius: 26px;
+  box-shadow: 0 12px 48px rgba(0, 0, 0, 0.55), 0 0 32px rgba(56, 189, 248, 0.12);
 }
 
 /* Logo + 標題並排 */
@@ -333,9 +383,10 @@ body {
 }
 
 .diff-btn.active {
-  background: #a29bfe;
-  border-color: #a29bfe;
-  color: #1a1a2e;
+  background: linear-gradient(135deg, #38bdf8, #818cf8);
+  border-color: rgba(186, 230, 253, 0.85);
+  color: #081226;
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.4);
 }
 
 .diff-btn:hover:not(.active) {
@@ -394,8 +445,13 @@ body {
   backdrop-filter: blur(4px);
 }
 
+@keyframes cardPopIn {
+  from { opacity: 0; transform: scale(0.92) translateY(8px); }
+  to   { opacity: 1; transform: scale(1) translateY(0); }
+}
+
 .quiz-card {
-  background: white;
+  background: linear-gradient(180deg, #ffffff, #f8fafc);
   border-radius: 24px;
   padding: 28px 32px;
   max-width: 420px;
@@ -405,7 +461,9 @@ body {
   align-items: center;
   gap: 14px;
   text-align: center;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+  border: 2px solid rgba(56, 189, 248, 0.35);
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.55), 0 0 28px rgba(56, 189, 248, 0.2);
+  animation: cardPopIn 0.22s ease-out;
 }
 
 .quiz-badge {
@@ -952,7 +1010,78 @@ body {
 }
 .rv-actions {
   display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.btn-rv-quiz {
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(56, 189, 248, 0.55);
+  background: linear-gradient(135deg, #0284c7, #6366f1);
+  color: #fff;
+  font-size: 0.96rem;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(2, 132, 199, 0.35);
+  transition: transform 0.12s, filter 0.15s;
+}
+.btn-rv-quiz:hover { filter: brightness(1.08); }
+.btn-rv-quiz:active { transform: scale(0.98); }
+.btn-rv-quiz:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.rv-quiz-area {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 14px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(94, 234, 212, 0.25);
+}
+.rv-quiz-progress {
+  font-size: 0.84rem;
+  color: #7dd3fc;
+  font-weight: 700;
+}
+.rv-quiz-word-row {
+  display: flex;
+  align-items: center;
   gap: 10px;
+}
+.rv-quiz-word {
+  font-size: clamp(1.5rem, 5vw, 2.1rem);
+  font-weight: 900;
+  color: #fff;
+  letter-spacing: 1px;
+}
+.rv-quiz-opts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+.rv-quiz-opt {
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  font-size: 0.98rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+.rv-quiz-opt:hover { background: rgba(56, 189, 248, 0.22); border-color: rgba(56, 189, 248, 0.65); }
+.rv-quiz-opt.correct { background: #16a34a; border-color: #4ade80; }
+.rv-quiz-opt.wrong   { background: #dc2626; border-color: #f87171; animation: shake 0.35s; }
+.rv-quiz-feedback {
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: #fde047;
 }
 .btn-danger {
   flex: 1;
@@ -1269,27 +1398,47 @@ body {
   color: rgba(180, 220, 255, 0.6);
 }
 
-/* ── 第三排：技能圖示（無技能時不佔空間）──── */
+/* ── 第三排：懸浮技能徽章列 ──── */
 .upgrades-display {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  padding: 3px 10px 5px;
-  background: rgba(0, 0, 0, 0.4);
+  gap: 5px;
+  padding: 0 2px;
+  background: transparent;
   min-height: 0;
+}
+.upgrades-display:empty {
+  display: none;
 }
 
 .hud-upg {
   display: inline-flex;
   align-items: center;
-  gap: 1px;
-  background: rgba(255, 255, 255, 0.12);
-  border: 1px solid rgba(255, 255, 255, 0.25);
+  gap: 3px;
+  background: rgba(6, 18, 42, 0.72);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  border: 1px solid rgba(125, 211, 252, 0.28);
   border-radius: 10px;
-  padding: 2px 7px;
-  font-size: 1rem;
+  padding: 3px 7px;
+  font-size: 0.92rem;
   line-height: 1;
   color: white;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+
+.hud-upg .upg-svg-icon {
+  width: 17px;
+  height: 17px;
+  display: block;
+}
+
+.uc-emoji .upg-svg-icon {
+  width: 46px;
+  height: 46px;
+  display: block;
+  margin: 0 auto;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.35));
 }
 
 .hud-upg sub {
@@ -1303,18 +1452,19 @@ body {
 /* ── 大魔王血條 ─────────────────────────────── */
 .boss-hpbar {
   position: fixed;
-  top: calc(var(--gy, 0px) + 94px); /* HUD 頂部三排之下 */
+  top: calc(var(--gy, 0px) + 98px); /* HUD 懸浮列之下 */
   left: calc(var(--gx, 0px) + var(--gw, 50vw) / 2);
   transform: translateX(-50%);
-  background: rgba(0, 0, 20, 0.88);
-  border: 2px solid rgba(255, 60, 60, 0.75);
-  border-radius: 14px;
-  padding: 8px 18px;
+  background: linear-gradient(135deg, rgba(28, 6, 18, 0.88), rgba(14, 4, 14, 0.84));
+  border: 1.5px solid rgba(251, 113, 133, 0.65);
+  border-radius: 18px;
+  padding: 8px 16px;
   min-width: 280px;
-  max-width: 480px;
+  max-width: 460px;
   z-index: 6;
-  backdrop-filter: blur(6px);
-  box-shadow: 0 0 24px rgba(255, 40, 40, 0.45), 0 2px 8px rgba(0,0,0,0.6);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 8px 28px rgba(225, 29, 72, 0.35), 0 2px 8px rgba(0,0,0,0.6);
   animation: boss-hpbar-appear 0.4s ease;
 }
 
@@ -1335,6 +1485,14 @@ body {
   font-size: 30px;
   flex-shrink: 0;
   filter: drop-shadow(0 0 6px rgba(255,100,100,0.6));
+}
+
+.boss-hpbar-face-img {
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+  flex-shrink: 0;
+  filter: drop-shadow(0 0 8px rgba(255,80,80,0.65));
 }
 
 .boss-hpbar-info {
@@ -1579,6 +1737,13 @@ body {
   width: clamp(1rem, 2.5vw, 1.2rem);
   height: clamp(1rem, 2.5vw, 1.2rem);
   vertical-align: -2px;
+}
+.hud-btn-icon {
+  width: 60%;
+  height: 60%;
+  display: block;
+  object-fit: contain;
+  pointer-events: none;
 }
 .btn-icon {
   width: 1.4em;

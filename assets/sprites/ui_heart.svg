@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="hGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ff6b8b"/>
+      <stop offset="55%" stop-color="#ef4444"/>
+      <stop offset="100%" stop-color="#b91c1c"/>
+    </linearGradient>
+  </defs>
+  <path d="M32 56C32 56 8 40.5 8 22.5C8 14.2 14.5 8 22.2 8C26.8 8 30.4 10.3 32 13.4C33.6 10.3 37.2 8 41.8 8C49.5 8 56 14.2 56 22.5C56 40.5 32 56 32 56Z" fill="url(#hGrad)" stroke="#7f1d1d" stroke-width="3" stroke-linejoin="round"/>
+  <ellipse cx="20.5" cy="19" rx="5.5" ry="3.2" transform="rotate(-28 20.5 19)" fill="#ffffff" opacity="0.65"/>
+</svg>

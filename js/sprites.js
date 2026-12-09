@@ -1,5 +1,5 @@
 /* ════════════════════════════════════════════
-   sprites.js — 圖片資源預載入 (WebP 雙向素材)
+   sprites.js — 圖片資源預載入 (WebP 雙向與單張素材)
    ════════════════════════════════════════════ */
 
 const Sprites = (() => {
@@ -8,7 +8,7 @@ const Sprites = (() => {
   // 有 4 方向的角色清單（key base name）
   const _DIR_KEYS = [
     'player_fish', 'player_tropical', 'player_dolphin', 'player_seal',
-    'player_shark', 'player_whale', 'player_pliosaur',
+    'player_shark', 'player_whale', 'player_pliosaur', 'player_dragon',
     'enemy_slime', 'enemy_bat', 'enemy_crab', 'enemy_squid',
     'enemy_boss_type', 'enemy_lobster', 'enemy_snake',
     'boss_crocodile', 'boss_squid_big', 'boss_crab', 'boss_deep_croc',
@@ -24,9 +24,8 @@ const Sprites = (() => {
   // 實際素材只有正面與左向；上方共用正面，右向由左圖水平翻轉。
   const _FILE_DIRS = ['down', 'left'];
 
-  // 無方向圖片（道具、UI 等）
+  // 無方向圖片（道具、寶石、海床裝飾等）
   const _SINGLE_FILES = {
-    player_dragon:     'assets/images/player_dragon_down.webp',   // 暫用舊圖
     item_heart:        'assets/images/item_heart.webp',
     item_bomb:         'assets/images/item_bomb.webp',
     item_magnet:       'assets/images/item_magnet.webp',
@@ -35,11 +34,13 @@ const Sprites = (() => {
     gem_common:        'assets/images/gem_common.webp',
     gem_rare:          'assets/images/gem_rare.webp',
     gem_legendary:     'assets/images/gem_legendary.webp',
-    ui_skull:          'assets/images/ui_skull.webp',
-    ui_sparkles:       'assets/images/ui_sparkles.webp',
-    ui_swords:         'assets/images/ui_swords.webp',
-    ui_trophy:         'assets/images/ui_trophy.webp',
-    ui_book:           'assets/images/ui_book.webp',
+    decor_seaweed:     'assets/images/decor_seaweed.webp',
+    decor_coral:       'assets/images/decor_coral.webp',
+    decor_coral_purple:'assets/images/decor_coral_purple.webp',
+    decor_anemone:     'assets/images/decor_anemone.webp',
+    decor_shell:       'assets/images/decor_shell.webp',
+    decor_starfish:    'assets/images/decor_starfish.webp',
+    decor_treasure:    'assets/images/decor_treasure.webp',
   };
 
   function load() {
