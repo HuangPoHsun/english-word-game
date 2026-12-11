@@ -71,9 +71,47 @@ const Sprites = (() => {
     });
   }
 
+  // 這些圖在畫面上只有幾十～兩百多像素，原圖卻是 512px。
+  // 每幀把 512px 縮到很小非常吃效能，所以載入後先縮好一份快取起來。
+  const _SCALED_SIZE = [['gem_', 96], ['item_', 128], ['enemy_', 160], ['decor_', 256]];
+  const _scaled = new WeakMap();
+
+  function _scaledTarget(key) {
+    for (const [prefix, size] of _SCALED_SIZE) if (key.startsWith(prefix)) return size;
+    return 0;
+  }
+
+  function _downscale(img, size) {
+    let src = img, w = img.naturalWidth, h = img.naturalHeight;
+    const scale = size / Math.max(w, h);
+    if (!(scale < 1)) return img;
+    const tw = Math.max(1, Math.round(w * scale)), th = Math.max(1, Math.round(h * scale));
+    const step = (nw, nh) => {
+      const c = document.createElement('canvas');
+      c.width = nw; c.height = nh;
+      const g = c.getContext('2d');
+      g.imageSmoothingEnabled = true;
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(src, 0, 0, nw, nh);
+      src = c; w = nw; h = nh;
+    };
+    // 分段減半縮小，畫質比一次縮到底好
+    while (w / 2 >= tw && h / 2 >= th) step(Math.round(w / 2), Math.round(h / 2));
+    if (w !== tw || h !== th) step(tw, th);
+    return src;
+  }
+
   function get(key) {
     const img = _imgs[key];
-    return (img && img.complete && img.naturalWidth > 0) ? img : null;
+    if (!(img && img.complete && img.naturalWidth > 0)) return null;
+    const size = _scaledTarget(key);
+    if (!size) return img;
+    let c = _scaled.get(img);
+    if (!c) {
+      try { c = _downscale(img, size); } catch (e) { c = img; }
+      _scaled.set(img, c);
+    }
+    return c;
   }
 
   /**

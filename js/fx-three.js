@@ -23,6 +23,9 @@ const FX3D = (() => {
   // Live 2D CanvasTexture + Post-Processing Plane (Underwater Refraction + Bloom + Vignette)
   let gameCanvasTex = null;
   let gameCanvasTexW = 0, gameCanvasTexH = 0; // 上次上傳到 GPU 的 2D 畫布尺寸
+  // 點精靈（粒子、氣泡、子彈）尺寸以「舊版 pixelRatio = min(DPR, 2)」為基準設計；
+  // 實際 pixelRatio 改為跟 2D 畫布一致後，用這個倍率維持原本的視覺大小。
+  const pointScaleUniform = { value: 1 };
   let postUniforms = null;
   let postMesh = null;
 
@@ -203,6 +206,7 @@ const FX3D = (() => {
   `;
 
   const POINTS_VERT = `
+    uniform float uPointScale;
     attribute float aSize;
     attribute float aAlpha;
     varying vec3 vColor;
@@ -211,7 +215,7 @@ const FX3D = (() => {
       vColor = color;
       vAlpha = aAlpha;
       vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-      gl_PointSize = aSize;
+      gl_PointSize = aSize * uPointScale;
       gl_Position = projectionMatrix * mvPosition;
     }
   `;
@@ -269,7 +273,7 @@ const FX3D = (() => {
       renderer = new THREE.WebGLRenderer({
         canvas: fxCanvas,
         alpha: true,
-        antialias: true,
+        antialias: false, // 全螢幕貼圖與柔邊粒子不需要 MSAA，關掉可省下大量 GPU 頻寬
         powerPreference: 'high-performance',
       });
       renderer.setClearColor(0x000000, 0);
@@ -394,6 +398,7 @@ const FX3D = (() => {
       ambientGeo.setAttribute('aSize', new THREE.BufferAttribute(ambSize, 1));
       ambientGeo.setAttribute('aAlpha', new THREE.BufferAttribute(ambAlpha, 1));
       scene.add(new THREE.Points(ambientGeo, new THREE.ShaderMaterial({
+        uniforms: { uPointScale: pointScaleUniform },
         vertexShader: POINTS_VERT,
         fragmentShader: POINTS_FRAG,
         vertexColors: true,
@@ -430,6 +435,7 @@ const FX3D = (() => {
       bubbleGeo.setAttribute('aSize', new THREE.BufferAttribute(bSizeArr, 1));
       bubbleGeo.setAttribute('aAlpha', new THREE.BufferAttribute(bAlphaArr, 1));
       scene.add(new THREE.Points(bubbleGeo, new THREE.ShaderMaterial({
+        uniforms: { uPointScale: pointScaleUniform },
         vertexShader: POINTS_VERT,
         fragmentShader: BUBBLE_FRAG,
         vertexColors: true,
@@ -450,6 +456,7 @@ const FX3D = (() => {
       bGeo.setAttribute('aSize', new THREE.BufferAttribute(bSize, 1));
       bGeo.setAttribute('aAlpha', new THREE.BufferAttribute(bAlpha, 1));
       const bPoints = new THREE.Points(bGeo, new THREE.ShaderMaterial({
+        uniforms: { uPointScale: pointScaleUniform },
         vertexShader: POINTS_VERT,
         fragmentShader: BULLET_FRAG,
         vertexColors: true,
@@ -477,6 +484,7 @@ const FX3D = (() => {
       pGeo.setAttribute('aSize', new THREE.BufferAttribute(pSize, 1));
       pGeo.setAttribute('aAlpha', new THREE.BufferAttribute(pAlpha, 1));
       const pPoints = new THREE.Points(pGeo, new THREE.ShaderMaterial({
+        uniforms: { uPointScale: pointScaleUniform },
         vertexShader: POINTS_VERT,
         fragmentShader: POINTS_FRAG,
         vertexColors: true,
@@ -568,13 +576,18 @@ const FX3D = (() => {
 
   function isEnabled() { return enabled; }
 
-  function resize(cssLeft, cssTop, cssW, cssH) {
+  function resize(cssLeft, cssTop, cssW, cssH, sourcePixelRatio) {
     if (!enabled || !renderer || !fxCanvas) return;
     fxCanvas.style.left = cssLeft + 'px';
     fxCanvas.style.top = cssTop + 'px';
     fxCanvas.style.width = cssW + 'px';
     fxCanvas.style.height = cssH + 'px';
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    // WebGL 輸出解析度跟 2D 遊戲畫布一致即可：畫面內容本來就來自那張畫布，
+    // 算得比它更細只會多花 GPU，不會更清楚。
+    const basePr = Math.min(window.devicePixelRatio || 1, 2);
+    const pr = sourcePixelRatio > 0 ? Math.min(basePr, sourcePixelRatio) : basePr;
+    pointScaleUniform.value = pr / basePr;
+    renderer.setPixelRatio(pr);
     renderer.setSize(cssW, cssH, false);
   }
 

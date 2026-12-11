@@ -29,12 +29,13 @@ const Game = (() => {
       cssH = vw / targetAspect;
     }
 
-    // 邏輯座標維持 1280x720，但實體畫布解析度依實際顯示寬度與 DPR 自動提高（最高 2.5x）
-    // 確保在 1080p / 2K 螢幕與 Retina 手機上達到 1:1 銳利畫質
+    // 邏輯座標維持 1280x720，但實體畫布解析度依實際顯示寬度與 DPR 自動提高（最高 2x）
+    // 2D 畫布每幀都要整張重畫並上傳成 WebGL 貼圖，解析度越高越吃效能；
+    // 2x（2560x1440）在 Retina 上已足夠清楚，再往上幾乎看不出差別卻多 50% 以上的像素。
     gW = 1280;
     gH = 720;
     const deviceDpr = window.devicePixelRatio || 1;
-    const dprCap = autoLowPerf ? 1.25 : 2.5;
+    const dprCap = autoLowPerf ? 1.25 : 2.0;
     _dpr = Math.min(Math.max(deviceDpr, (cssW * deviceDpr) / gW), dprCap);
 
     const cssLeft = Math.round((vw - cssW) / 2);
@@ -59,7 +60,7 @@ const Game = (() => {
     r.setProperty('--gh', cssH    + 'px');
     
     // 同步 Three.js FX 畫布尺寸
-    if (typeof FX3D !== 'undefined') FX3D.resize(cssLeft, cssTop, cssW, cssH);
+    if (typeof FX3D !== 'undefined') FX3D.resize(cssLeft, cssTop, cssW, cssH, canvas.width / cssW);
 
     // 動態量測 HUD 高度（轉換回邏輯座標比例）
     const hudEl = document.getElementById('hud');
@@ -193,6 +194,7 @@ const Game = (() => {
 
   function initDecorations() {
     const W = gW, H = gH;
+    bgDecorVersion++;
     const swPalettes = [
       { base: 'rgba(12, 74, 78, 0.78)',  tip: 'rgba(45, 212, 191, 0.78)' },
       { base: 'rgba(14, 92, 72, 0.78)',  tip: 'rgba(52, 211, 153, 0.75)' },
@@ -1657,29 +1659,127 @@ const Game = (() => {
   }
 
   // ── Ocean Background ────────────────────────
+  // ── 背景靜態圖層快取 ───────────────────────
+  // 漸層、側邊暗化、山脊、沙地與珊瑚都不會動，每幀重畫很浪費；
+  // 先畫進離屏畫布，之後每幀只要貼一次圖。畫布解析度或裝飾改變時才重建。
+  const BG_FRONT_H = 140; // 前景珊瑚＋砂地所在的底部條帶高度（邏輯座標）
+  let bgBackCanvas = null, bgFrontCanvas = null, bgCacheKey = '', bgDecorVersion = 0;
+
+  function drawCoralItemTo(g, c) {
+    const cImg = c.spriteKey ? Sprites.get(c.spriteKey) : null;
+    if (cImg) {
+      const cSz = c.dispSize || 64;
+      g.save();
+      g.globalAlpha = c.alpha || 0.92;
+      g.translate(c.x, c.y);
+      if (c.flipX) g.scale(-1, 1);
+      g.drawImage(cImg, -cSz / 2, -cSz * 0.85, cSz, cSz);
+      g.restore();
+    } else if (c.sprite) {
+      const sp = c.sprite;
+      g.drawImage(sp.canvas, c.x - sp.cx, c.y - sp.baseY, sp.w, sp.h);
+    }
+  }
+
+  function ensureBgCache() {
+    const W = gW, H = gH;
+    const list = corals || [];
+    let loaded = 0;
+    for (const c of list) if (c.spriteKey && Sprites.get(c.spriteKey)) loaded++;
+    const key = `${_dpr}|${bgDecorVersion}|${loaded}`;
+    if (key === bgCacheKey && bgBackCanvas && bgFrontCanvas) return;
+    bgCacheKey = key;
+
+    // 底層（不透明）：① ② ④ ④-b ＋ 遠景珊瑚
+    bgBackCanvas = bgBackCanvas || document.createElement('canvas');
+    bgBackCanvas.width = Math.round(W * _dpr);
+    bgBackCanvas.height = Math.round(H * _dpr);
+    let g = bgBackCanvas.getContext('2d');
+    g.setTransform(_dpr, 0, 0, _dpr, 0, 0);
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = 'high';
+    // ① 深海主漸層：上深下稍亮，有層次感
+    const grad = g.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0,    '#04101f');
+    grad.addColorStop(0.28, '#08203d');
+    grad.addColorStop(0.62, '#0c3260');
+    grad.addColorStop(1,    '#092846');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, W, H);
+
+    // ② 左右兩側暗化（深度感）
+    const sideL = g.createLinearGradient(0, 0, W * 0.22, 0);
+    sideL.addColorStop(0, 'rgba(0,4,18,0.42)');
+    sideL.addColorStop(1, 'rgba(0,4,18,0)');
+    g.fillStyle = sideL; g.fillRect(0, 0, W * 0.22, H);
+    const sideR = g.createLinearGradient(W, 0, W * 0.78, 0);
+    sideR.addColorStop(0, 'rgba(0,4,18,0.42)');
+    sideR.addColorStop(1, 'rgba(0,4,18,0)');
+    g.fillStyle = sideR; g.fillRect(W * 0.78, 0, W * 0.22, H);
+
+    // ④ 水面折射光暈（頂部淡藍薄霧）
+    const topGlow = g.createLinearGradient(0, 0, 0, 70);
+    topGlow.addColorStop(0, 'rgba(90,195,255,0.13)');
+    topGlow.addColorStop(1, 'rgba(90,195,255,0)');
+    g.fillStyle = topGlow;
+    g.fillRect(0, 0, W, 70);
+
+    // ④-b 遠景海底山脊與沙地輪廓（增加景深層次）
+    g.save();
+    g.fillStyle = 'rgba(4, 18, 42, 0.55)';
+    g.beginPath();
+    g.moveTo(0, H);
+    g.lineTo(0, H - 78);
+    g.quadraticCurveTo(W * 0.18, H - 118, W * 0.36, H - 74);
+    g.quadraticCurveTo(W * 0.54, H - 36, W * 0.72, H - 92);
+    g.quadraticCurveTo(W * 0.88, H - 122, W, H - 68);
+    g.lineTo(W, H);
+    g.closePath();
+    g.fill();
+
+    const sandGrad = g.createLinearGradient(0, H - 46, 0, H);
+    sandGrad.addColorStop(0, 'rgba(18, 62, 92, 0.45)');
+    sandGrad.addColorStop(1, 'rgba(8, 30, 56, 0.92)');
+    g.fillStyle = sandGrad;
+    g.beginPath();
+    g.moveTo(0, H);
+    g.lineTo(0, H - 28);
+    g.quadraticCurveTo(W * 0.25, H - 46, W * 0.52, H - 26);
+    g.quadraticCurveTo(W * 0.78, H - 8, W, H - 34);
+    g.lineTo(W, H);
+    g.closePath();
+    g.fill();
+    g.restore();
+
+    for (const c of list) { if (c.back) drawCoralItemTo(g, c); }
+
+    // 前景（透明，只有底部條帶）：⑦ 前景珊瑚 ＋ ⑧ 砂地薄層
+    bgFrontCanvas = bgFrontCanvas || document.createElement('canvas');
+    bgFrontCanvas.width = Math.round(W * _dpr);
+    bgFrontCanvas.height = Math.round(BG_FRONT_H * _dpr);
+    g = bgFrontCanvas.getContext('2d');
+    g.setTransform(_dpr, 0, 0, _dpr, 0, -(H - BG_FRONT_H) * _dpr);
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = 'high';
+    for (const c of list) { if (!c.back) drawCoralItemTo(g, c); }
+    // ⑧ 海底柔光砂地薄層（融合深海色調）
+    const sand = g.createLinearGradient(0, H - 24, 0, H);
+    sand.addColorStop(0, 'rgba(14, 52, 84, 0)');
+    sand.addColorStop(0.55, 'rgba(18, 62, 92, 0.38)');
+    sand.addColorStop(1, 'rgba(8, 28, 52, 0.78)');
+    g.fillStyle = sand;
+    g.fillRect(0, H - 24, W, 24);
+
+  }
+
   function drawBackground() {
     const W = gW, H = gH;
     const t = gameTime;
     const lp = isLowPerf();
 
-    // ① 深海主漸層：上深下稍亮，有層次感
-    const grad = ctx.createLinearGradient(0, 0, 0, H);
-    grad.addColorStop(0,    '#04101f');
-    grad.addColorStop(0.28, '#08203d');
-    grad.addColorStop(0.62, '#0c3260');
-    grad.addColorStop(1,    '#092846');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, W, H);
-
-    // ② 左右兩側暗化（深度感）
-    const sideL = ctx.createLinearGradient(0, 0, W * 0.22, 0);
-    sideL.addColorStop(0, 'rgba(0,4,18,0.42)');
-    sideL.addColorStop(1, 'rgba(0,4,18,0)');
-    ctx.fillStyle = sideL; ctx.fillRect(0, 0, W * 0.22, H);
-    const sideR = ctx.createLinearGradient(W, 0, W * 0.78, 0);
-    sideR.addColorStop(0, 'rgba(0,4,18,0.42)');
-    sideR.addColorStop(1, 'rgba(0,4,18,0)');
-    ctx.fillStyle = sideR; ctx.fillRect(W * 0.78, 0, W * 0.22, H);
+    // ①②④ 靜態底層（快取）
+    ensureBgCache();
+    ctx.drawImage(bgBackCanvas, 0, 0, W, H);
 
     // ③ 水面光線（從上方投射，緩慢搖晃）
     ctx.save();
@@ -1703,40 +1803,6 @@ const Game = (() => {
     }
     ctx.restore();
 
-    // ④ 水面折射光暈（頂部淡藍薄霧）
-    const topGlow = ctx.createLinearGradient(0, 0, 0, 70);
-    topGlow.addColorStop(0, 'rgba(90,195,255,0.13)');
-    topGlow.addColorStop(1, 'rgba(90,195,255,0)');
-    ctx.fillStyle = topGlow;
-    ctx.fillRect(0, 0, W, 70);
-
-    // ④-b 遠景海底山脊與沙地輪廓（增加景深層次）
-    ctx.save();
-    ctx.fillStyle = 'rgba(4, 18, 42, 0.55)';
-    ctx.beginPath();
-    ctx.moveTo(0, H);
-    ctx.lineTo(0, H - 78);
-    ctx.quadraticCurveTo(W * 0.18, H - 118, W * 0.36, H - 74);
-    ctx.quadraticCurveTo(W * 0.54, H - 36, W * 0.72, H - 92);
-    ctx.quadraticCurveTo(W * 0.88, H - 122, W, H - 68);
-    ctx.lineTo(W, H);
-    ctx.closePath();
-    ctx.fill();
-
-    const sandGrad = ctx.createLinearGradient(0, H - 46, 0, H);
-    sandGrad.addColorStop(0, 'rgba(18, 62, 92, 0.45)');
-    sandGrad.addColorStop(1, 'rgba(8, 30, 56, 0.92)');
-    ctx.fillStyle = sandGrad;
-    ctx.beginPath();
-    ctx.moveTo(0, H);
-    ctx.lineTo(0, H - 28);
-    ctx.quadraticCurveTo(W * 0.25, H - 46, W * 0.52, H - 26);
-    ctx.quadraticCurveTo(W * 0.78, H - 8, W, H - 34);
-    ctx.lineTo(W, H);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-
     // ⑤ 浮游粒子（低效能模式跳過）
     if (!lp) {
       ctx.save();
@@ -1754,25 +1820,6 @@ const Game = (() => {
       }
       ctx.restore();
     }
-
-    const drawCoralItem = (c) => {
-      const cImg = c.spriteKey ? Sprites.get(c.spriteKey) : null;
-      if (cImg) {
-        const cSz = c.dispSize || 64;
-        ctx.save();
-        ctx.globalAlpha = c.alpha || 0.92;
-        ctx.translate(c.x, c.y);
-        if (c.flipX) ctx.scale(-1, 1);
-        ctx.drawImage(cImg, -cSz / 2, -cSz * 0.85, cSz, cSz);
-        ctx.restore();
-      } else if (c.sprite) {
-        const sp = c.sprite;
-        ctx.drawImage(sp.canvas, c.x - sp.cx, c.y - sp.baseY, sp.w, sp.h);
-      }
-    };
-
-    // ⑥-a 遠景海床珊瑚層（較暗較小，營造空間深度）
-    for (const c of corals) { if (c.back) drawCoralItem(c); }
 
     // ⑥-b 海草（優先使用手繪風 WebP 精靈圖並附帶柔和擺動）
     const swImg = Sprites.get('decor_seaweed');
@@ -1814,16 +1861,8 @@ const Game = (() => {
       }
     }
 
-    // ⑦ 前景海底珊瑚、海葵、貝殼、海星與小寶箱
-    for (const c of corals) { if (!c.back) drawCoralItem(c); }
-
-    // ⑧ 海底柔光砂地薄層（融合深海色調）
-    const sand = ctx.createLinearGradient(0, H - 24, 0, H);
-    sand.addColorStop(0, 'rgba(14, 52, 84, 0)');
-    sand.addColorStop(0.55, 'rgba(18, 62, 92, 0.38)');
-    sand.addColorStop(1, 'rgba(8, 28, 52, 0.78)');
-    ctx.fillStyle = sand;
-    ctx.fillRect(0, H - 24, W, 24);
+    // ⑦⑧ 前景珊瑚與砂地（快取）
+    ctx.drawImage(bgFrontCanvas, 0, H - BG_FRONT_H, W, BG_FRONT_H);
 
     // ⑨ 氣泡上升（Three.js 啟用時改由 WebGL 折射氣泡圖層繪製）
     if (typeof FX3D === 'undefined') {
@@ -2246,6 +2285,35 @@ const Game = (() => {
     ctx.restore();
   }
 
+  // 烏賊墨黑色版本：只在第一次用到時算一次並快取，避免每幀對每隻烏賊套 ctx.filter（Safari 上特別慢）
+  const _inkSpriteCache = new WeakMap();
+  function getInkSprite(img) {
+    let c = _inkSpriteCache.get(img);
+    if (c) return c;
+    const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+    c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const g = c.getContext('2d');
+    if ('filter' in g) {
+      g.filter = 'brightness(0.55) saturate(0.2)';
+      g.drawImage(img, 0, 0, w, h);
+      g.filter = 'none';
+    } else {
+      // 不支援 canvas filter 的瀏覽器：去飽和 + 壓暗，效果接近
+      g.drawImage(img, 0, 0, w, h);
+      g.globalCompositeOperation = 'saturation';
+      g.fillStyle = 'rgba(128,128,128,0.8)';
+      g.fillRect(0, 0, w, h);
+      g.globalCompositeOperation = 'destination-in';
+      g.drawImage(img, 0, 0, w, h);
+      g.globalCompositeOperation = 'source-atop';
+      g.fillStyle = 'rgba(0,0,0,0.45)';
+      g.fillRect(0, 0, w, h);
+    }
+    _inkSpriteCache.set(img, c);
+    return c;
+  }
+
   function drawEnemy(e) {
     const r = e.radius;
     // Check if this enemy is inside the slow aura
@@ -2289,14 +2357,14 @@ const Game = (() => {
     if (e.diagonalAngle !== null) {
       const sz = eSize;
       ctx.save();
-      ctx.filter = 'brightness(0.55) saturate(0.2)';
       if (eImg) {
         ctx.save();
         ctx.translate(e.x + wobbleX, e.y);
         if (eFlip) ctx.scale(-1, 1);
-        ctx.drawImage(eImg, -sz / 2, -sz / 2, sz, sz);
+        ctx.drawImage(getInkSprite(eImg), -sz / 2, -sz / 2, sz, sz);
         ctx.restore();
       } else {
+        ctx.filter = 'brightness(0.55) saturate(0.2)';
         ctx.font = `${sz}px serif`;
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillText(e.emoji, e.x + wobbleX, e.y);
