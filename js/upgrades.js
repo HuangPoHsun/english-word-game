@@ -102,7 +102,7 @@ const UPGRADE_DEFS = [
 
   { id:'chain', name:'閃電鏈', emoji:'⚡', maxLevel:3, tier:3,
     requires: { freeze: 1 },
-    desc: l => l===1?'⚡ 閃電鏈 Lv1：命中後跳電1隻附近敵人（CD 1.2s）':l===2?'⚡ 閃電鏈 Lv2：縮短冷卻（CD 0.8s）':'⚡ 閃電鏈 Lv3：冷卻再縮短（CD 0.5s）',
+    desc: l => l===1?'命中後閃電跳 1 隻附近敵人，打 Boss 也會觸發（CD 1.2s）':l===2?'閃電連跳 2 隻（CD 1.0s）':'閃電連跳 3 隻（CD 0.8s）',
     apply: (p,l) => { p.chainLevel = (p.chainLevel||0) + 1; }, bg:'#fdcb6e' },
 
   { id:'split', name:'分裂子彈', emoji:'🧬', maxLevel:1, tier:3,

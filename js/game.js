@@ -730,44 +730,8 @@ const Game = (() => {
               else FX3D.spark(e.x, e.y, '#a5f3fc', 3);
             }
           }
-          // ⚡ 閃電鏈（固定 1 道；Lv1=1200ms CD、Lv2=800ms、Lv3=500ms）
-          if (player.chainLevel > 0 && !e.dead && player.chainCdTimer <= 0) {
-            const chainCds = [0, 1200, 800, 500];
-            player.chainCdTimer = chainCds[Math.min(player.chainLevel, 3)];
-            const chainDmg = Math.max(1, Math.floor(b.damage * 0.5));
-            const chainRange = 220; // 跳電最大距離（像素）
-            // 一般敵人候選（距離內，依等級決定道數）
-            const chainTargets = enemies
-              .filter(en => !en.dead && en.id !== e.id && Math.hypot(en.x-e.x, en.y-e.y) <= chainRange)
-              .sort((a, b_) => Math.hypot(a.x-e.x,a.y-e.y) - Math.hypot(b_.x-e.x,b_.y-e.y))
-              .slice(0, 1);
-            // Boss 戰：大魔王加入跳電目標
-            if (bossActive && currentBoss && !currentBoss.dead) {
-              chainTargets.push(currentBoss);
-            }
-            if (chainTargets.length > 0) {
-              chainTargets.forEach(ct => {
-                ct.takeDamage(chainDmg);
-                if (ct === currentBoss) {
-                  updateBossHPBar();
-                  if (ct.dead) { onBossDefeated(); return; }
-                } else {
-                  if (ct.dead) onEnemyDead(ct); else addHitEffect(ct.x, ct.y);
-                }
-              });
-              // ⚡ 閃電視覺效果：從主角本體發射到每個跳躍目標
-              const targets = chainTargets.map(ct => ({ x: ct.x, y: ct.y }));
-              if (typeof FX3D !== 'undefined') {
-                FX3D.lightning(player.x, player.y, targets);
-              } else {
-                lightningEffects.push({
-                  fromX: player.x, fromY: player.y,
-                  targets,
-                  age: 0, maxAge: 380,
-                });
-              }
-            }
-          }
+          // ⚡ 閃電鏈：命中就能觸發（含一發打死的敵人），詳見 triggerChain
+          if (player.chainLevel > 0) triggerChain(e, b.damage);
           // 🧬 分裂子彈（只在子彈消滅時且非分裂子彈）
           if (player.hasSplit && !b.piercing && !b.isSplit) {
             const angle = Math.atan2(b.vy, b.vx);
@@ -821,6 +785,8 @@ const Game = (() => {
               if (typeof FX3D !== 'undefined' && !isLowPerf()) FX3D.freezeHit(currentBoss.x, currentBoss.y, true);
             }
           }
+          // ⚡ 閃電鏈：打中大魔王也會觸發（大魔王多吃一次電擊，並跳到附近小怪）
+          if (player.chainLevel > 0 && !currentBoss.dead && triggerChain(currentBoss, b.damage)) return;
           if (!b.piercing) b.dead = true;
           if (currentBoss.dead) { onBossDefeated(); return; }
           else addHitEffect(currentBoss.x, currentBoss.y);
@@ -1012,6 +978,62 @@ const Game = (() => {
       x: Math.max(margin, Math.min(W - margin, x)),
       y: Math.max(margin + HUD_SAFE, Math.min(H - margin, y)),
     };
+  }
+
+  // ⚡ 閃電鏈：Lv1 跳 1 隻（CD 1.2s）、Lv2 連跳 2 隻（CD 1.0s）、Lv3 連跳 3 隻（CD 0.8s）
+  // origin 是被子彈打中的目標（可以是已被打死的敵人，也可以是大魔王）。
+  // 每次跳到上一個目標附近最近的敵人；大魔王戰期間大魔王也會吃一次電擊。
+  // 傷害為子彈傷害的一半（至少 1）。回傳 true 代表這次跳電打倒了大魔王。
+  const CHAIN_CDS = [0, 1200, 1000, 800];
+  const CHAIN_RANGE = 220; // 每一跳的最大距離（像素）
+  function triggerChain(origin, bulletDmg) {
+    const lv = Math.min(player.chainLevel || 0, 3);
+    if (lv <= 0 || player.chainCdTimer > 0) return false;
+    const chainDmg = Math.max(1, Math.floor(bulletDmg * 0.5));
+    const hops = [];      // [{from, to}]
+    const used = new Set([origin.id]);
+    let from = origin;
+    for (let j = 0; j < lv; j++) {
+      let best = null, bestD = CHAIN_RANGE;
+      for (const en of enemies) {
+        if (en.dead || used.has(en.id)) continue;
+        const d = Math.hypot(en.x - from.x, en.y - from.y);
+        if (d <= bestD) { best = en; bestD = d; }
+      }
+      if (!best) break;
+      used.add(best.id);
+      hops.push({ from, to: best });
+      from = best;
+    }
+    const boss = (bossActive && currentBoss && !currentBoss.dead) ? currentBoss : null;
+    if (boss) hops.push({ from: origin === boss ? player : origin, to: boss });
+    if (!hops.length) return false;
+    player.chainCdTimer = CHAIN_CDS[lv];
+
+    let bossKilled = false;
+    for (const { to: ct } of hops) {
+      ct.takeDamage(chainDmg);
+      if (ct === boss) {
+        updateBossHPBar();
+        if (ct.dead) bossKilled = true;
+        else addHitEffect(ct.x, ct.y);
+      } else if (ct.dead) onEnemyDead(ct);
+      else addHitEffect(ct.x, ct.y);
+    }
+    // ⚡ 閃電視覺效果：沿著跳電路徑一段一段畫
+    for (const { from: f, to: t } of hops) {
+      if (typeof FX3D !== 'undefined') {
+        FX3D.lightning(f.x, f.y, [{ x: t.x, y: t.y }]);
+      } else {
+        lightningEffects.push({
+          fromX: f.x, fromY: f.y,
+          targets: [{ x: t.x, y: t.y }],
+          age: 0, maxAge: 380,
+        });
+      }
+    }
+    if (bossKilled) onBossDefeated();
+    return bossKilled;
   }
 
   function onEnemyDead(e) {
