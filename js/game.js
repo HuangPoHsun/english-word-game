@@ -786,7 +786,10 @@ const Game = (() => {
             }
           }
           // ⚡ 閃電鏈：打中大魔王也會觸發（大魔王多吃一次電擊，並跳到附近小怪）
-          if (player.chainLevel > 0 && !currentBoss.dead && triggerChain(currentBoss, b.damage)) return;
+          if (player.chainLevel > 0 && !currentBoss.dead && triggerChain(currentBoss, b.damage)) {
+            if (!b.piercing) b.dead = true; // 閃電打倒大魔王時，子彈一樣要消失
+            return;
+          }
           if (!b.piercing) b.dead = true;
           if (currentBoss.dead) { onBossDefeated(); return; }
           else addHitEffect(currentBoss.x, currentBoss.y);
@@ -1006,7 +1009,8 @@ const Game = (() => {
       from = best;
     }
     const boss = (bossActive && currentBoss && !currentBoss.dead) ? currentBoss : null;
-    if (boss) hops.push({ from: origin === boss ? player : origin, to: boss });
+    // 打大魔王的那一段從鏈的最後一個目標畫過去（大魔王本身是起點時從主角畫）
+    if (boss) hops.push({ from: from === boss ? player : from, to: boss });
     if (!hops.length) return false;
     player.chainCdTimer = CHAIN_CDS[lv];
 
