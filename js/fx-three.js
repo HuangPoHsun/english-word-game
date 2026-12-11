@@ -26,6 +26,8 @@ const FX3D = (() => {
   // 點精靈（粒子、氣泡、子彈）尺寸以「舊版 pixelRatio = min(DPR, 2)」為基準設計；
   // 實際 pixelRatio 改為跟 2D 畫布一致後，用這個倍率維持原本的視覺大小。
   const pointScaleUniform = { value: 1 };
+  // 低效能模式的特效切換改成漸變（0 = 全特效，1 = 低效能），避免畫面突然變暗、閃一下
+  let lowPerfMix = 0;
   let postUniforms = null;
   let postMesh = null;
 
@@ -105,7 +107,7 @@ const FX3D = (() => {
 
       // 多點取樣 Bloom 輝光（低效能模式跳過取樣直接輸出）
       vec3 bloom = vec3(0.0);
-      if (uLowPerf < 0.5) {
+      if (uLowPerf < 0.999) {
         vec2 off = vec2(0.0032, 0.0056);
         vec3 s1 = texture2D(tDiffuse, clamp(uv + vec2( off.x,  off.y), 0.0, 1.0)).rgb;
         vec3 s2 = texture2D(tDiffuse, clamp(uv + vec2(-off.x,  off.y), 0.0, 1.0)).rgb;
@@ -113,7 +115,7 @@ const FX3D = (() => {
         vec3 s4 = texture2D(tDiffuse, clamp(uv + vec2(-off.x, -off.y), 0.0, 1.0)).rgb;
         vec3 avg = (s1 + s2 + s3 + s4) * 0.25;
         float lum = dot(avg, vec3(0.299, 0.587, 0.114));
-        bloom = avg * smoothstep(0.58, 1.0, lum) * 0.36;
+        bloom = avg * smoothstep(0.58, 1.0, lum) * 0.36 * (1.0 - uLowPerf);
       }
 
       vec3 col = base.rgb + bloom;
@@ -131,6 +133,7 @@ const FX3D = (() => {
   const CAUSTICS_FRAG = `
     uniform float uTime;
     uniform float uBoss;
+    uniform float uFade;
     varying vec2 vUv;
 
     float causticPattern(vec2 uv, float t) {
@@ -167,7 +170,7 @@ const FX3D = (() => {
       vec3 bossCol   = vec3(0.95, 0.24, 0.42) * (caustic * 0.18 + rays * 0.85);
       vec3 col = mix(normalCol, bossCol, uBoss);
 
-      float alpha = clamp(caustic * 0.24 + rays, 0.0, 0.32);
+      float alpha = clamp(caustic * 0.24 + rays, 0.0, 0.32) * (1.0 - uFade);
       gl_FragColor = vec4(col, alpha);
     }
   `;
@@ -312,7 +315,7 @@ const FX3D = (() => {
       }
 
       // 1. GLSL Underwater Caustics & God-Rays Plane
-      causticsUniforms = { uTime: { value: 0 }, uBoss: { value: 0 } };
+      causticsUniforms = { uTime: { value: 0 }, uBoss: { value: 0 }, uFade: { value: 0 } };
       causticsMesh = new THREE.Mesh(
         new THREE.PlaneGeometry(LOGICAL_W, LOGICAL_H),
         new THREE.ShaderMaterial({
@@ -888,10 +891,14 @@ const FX3D = (() => {
       gameCanvasTex.needsUpdate = true;
     }
 
+    lowPerfMix += ((lowPerf ? 1 : 0) - lowPerfMix) * Math.min(1, clampedDt * 2.5);
+    if (lowPerfMix < 0.001) lowPerfMix = 0;
+    if (lowPerfMix > 0.999) lowPerfMix = 1;
+
     const targetBoss = bossMode ? 1.0 : 0.0;
     if (postUniforms) {
       postUniforms.uTime.value = totalTime;
-      postUniforms.uLowPerf.value = lowPerf ? 1.0 : 0.0;
+      postUniforms.uLowPerf.value = lowPerfMix;
       postUniforms.uBoss.value += (targetBoss - postUniforms.uBoss.value) * Math.min(1, clampedDt * 2.5);
     }
 
@@ -899,7 +906,8 @@ const FX3D = (() => {
       causticsUniforms.uTime.value = totalTime;
       causticsUniforms.uBoss.value += (targetBoss - causticsUniforms.uBoss.value) * Math.min(1, clampedDt * 2.5);
     }
-    if (causticsMesh) causticsMesh.visible = !lowPerf;
+    if (causticsUniforms) causticsUniforms.uFade.value = lowPerfMix;
+    if (causticsMesh) causticsMesh.visible = lowPerfMix < 1;
     if (auraUniforms) auraUniforms.uTime.value = totalTime;
     if (critUniforms && critMesh) {
       critUniforms.uTime.value = totalTime;
@@ -912,7 +920,7 @@ const FX3D = (() => {
     const ambPosArr = ambientGeo.attributes.position.array;
     const ambColArr = ambientGeo.attributes.color.array;
     const ambAlphaArr = ambientGeo.attributes.aAlpha.array;
-    const activeAmb = lowPerf ? Math.floor(AMBIENT_COUNT * 0.45) : AMBIENT_COUNT;
+    const activeAmb = Math.floor(AMBIENT_COUNT * (1 - 0.55 * lowPerfMix));
     for (let i = 0; i < AMBIENT_COUNT; i++) {
       if (i >= activeAmb) {
         ambPosArr[i * 3 + 2] = -9999;
@@ -948,7 +956,7 @@ const FX3D = (() => {
     // Update refractive bubbles
     const bPosArr = bubbleGeo.attributes.position.array;
     const bAlphaArr = bubbleGeo.attributes.aAlpha.array;
-    const activeBub = lowPerf ? Math.floor(BUBBLE_COUNT * 0.5) : BUBBLE_COUNT;
+    const activeBub = Math.floor(BUBBLE_COUNT * (1 - 0.5 * lowPerfMix));
     for (let i = 0; i < BUBBLE_COUNT; i++) {
       if (i >= activeBub) {
         bPosArr[i * 3 + 2] = -9999;

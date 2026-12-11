@@ -408,7 +408,7 @@ const Game = (() => {
   function startGame(level) {
     if (window.NickBlogProgress) window.NickBlogProgress.record('english-word-game', { event: 'start' });
     chosenLevel = level;
-    initDecorations();
+    // 不在這裡重新隨機海底裝飾：沿用主選單已畫好的，進遊戲時背景才不會整個跳一下
     player = new Player(gW / 2, gH / 2);
     enemies = []; bullets = []; bossBullets = []; gems = []; items = []; floatTexts = [];
     deathEffects = []; hitEffects = []; lightningEffects = [];
@@ -1772,9 +1772,11 @@ const Game = (() => {
 
   }
 
+  let bgTime = 0; // 背景動畫用的時間；不跟著每局 gameTime 歸零，進遊戲時光線才不會跳
   function drawBackground() {
     const W = gW, H = gH;
-    const t = gameTime;
+    bgTime += _bgDt;
+    const t = bgTime;
     const lp = isLowPerf();
 
     // ①②④ 靜態底層（快取）
@@ -3061,7 +3063,8 @@ const Game = (() => {
       ctx.setTransform(_dpr, 0, 0, _dpr, 0, 0);
       ctx.clearRect(0, 0, gW, gH);
       drawBackground();
-      if (typeof FX3D !== 'undefined') FX3D.update(dt, false);
+      // 主選單與遊戲中用同樣的效能模式，切換畫面時特效才不會突然變化
+      if (typeof FX3D !== 'undefined') FX3D.update(dt, autoLowPerf);
       rafId = requestAnimationFrame(tickMenu);
     };
     cancelAnimationFrame(rafId);
