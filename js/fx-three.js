@@ -22,6 +22,7 @@ const FX3D = (() => {
 
   // Live 2D CanvasTexture + Post-Processing Plane (Underwater Refraction + Bloom + Vignette)
   let gameCanvasTex = null;
+  let gameCanvasTexW = 0, gameCanvasTexH = 0; // 上次上傳到 GPU 的 2D 畫布尺寸
   let postUniforms = null;
   let postMesh = null;
 
@@ -862,7 +863,17 @@ const FX3D = (() => {
     const clampedDt = Math.min(dt, 0.05);
     totalTime += clampedDt;
 
-    if (gameCanvasTex) gameCanvasTex.needsUpdate = true;
+    if (gameCanvasTex) {
+      // 2D 畫布尺寸改變時（視窗縮放、掉幀自動降載），WebGL2 的貼圖記憶體是固定大小，
+      // 只更新內容會變成「新畫面只畫在左下角、其餘停在舊畫面」，所以要先釋放再重建。
+      const src = gameCanvasTex.image;
+      if (src && (src.width !== gameCanvasTexW || src.height !== gameCanvasTexH)) {
+        if (gameCanvasTexW !== 0) gameCanvasTex.dispose();
+        gameCanvasTexW = src.width;
+        gameCanvasTexH = src.height;
+      }
+      gameCanvasTex.needsUpdate = true;
+    }
 
     const targetBoss = bossMode ? 1.0 : 0.0;
     if (postUniforms) {
