@@ -80,7 +80,7 @@ const Quiz = (() => {
   }
 
   function buildOpts(q) {
-    const nDist = quizLevel === 'elementary' ? 3 : 2;
+    const nDist = 3;
     const opts = [
       { label: q.translation, correct: true },
       ...q.distractors.slice(0, nDist).map(d => ({ label: d.letter, correct: false })),
@@ -167,8 +167,8 @@ const Quiz = (() => {
           hide();
           onDone && onDone(false);
         }, 700);
-      } else if (quizLevel === 'elementary' && ++wrongCount >= 2) {
-        // 國小：最多錯兩次，公布正解後放行（已記錯題本）
+      } else if (++wrongCount >= 2) {
+        // 最多錯兩次，公布正解後放行（已記錯題本）
         feedEl.textContent = `正確答案是「${currentQ.translation}」`;
         [...optsEl.children].forEach(b => {
           if (b.textContent.trim() === currentQ.translation) b.classList.add('correct');
