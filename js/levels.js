@@ -1,5 +1,5 @@
 /* ════════════════════════════════════════════
-   levels.js — 題庫（150題×3級 + 80題×2級 = 610題）
+   levels.js — 題庫（國小400 + 國中159 + 高中150 + 多益75/72）
    ════════════════════════════════════════════ */
 
 const Levels = (() => {
@@ -69,6 +69,88 @@ const Levels = (() => {
     mk('happy','開心的'), mk('sad','傷心的'), mk('angry','生氣的'),
     mk('hot','熱的'), mk('cold','冷的'), mk('clean','乾淨的'), mk('dirty','髒的'),
     mk('hungry','餓的'), mk('tired','累的'), mk('sick','生病的'),
+    // 家人
+    mk('father','爸爸'), mk('mother','媽媽'), mk('brother','兄弟'), mk('sister','姊妹'),
+    mk('grandpa','爺爺'), mk('grandma','奶奶'), mk('baby','寶寶'), mk('friend','朋友'),
+    mk('boy','男孩'), mk('girl','女孩'), mk('man','男人'), mk('woman','女人'),
+    // 數字
+    mk('one','一'), mk('two','二'), mk('three','三'), mk('four','四'), mk('five','五'),
+    mk('six','六'), mk('seven','七'), mk('eight','八'), mk('nine','九'), mk('ten','十'),
+    mk('eleven','十一'), mk('twelve','十二'), mk('twenty','二十'), mk('hundred','一百'),
+    // 時間
+    mk('today','今天'), mk('tomorrow','明天'), mk('yesterday','昨天'),
+    mk('morning','早上'), mk('afternoon','下午'), mk('evening','傍晚'), mk('night','夜晚'),
+    mk('monday','星期一'), mk('tuesday','星期二'), mk('wednesday','星期三'),
+    mk('thursday','星期四'), mk('friday','星期五'), mk('saturday','星期六'), mk('sunday','星期日'),
+    mk('january','一月'), mk('february','二月'), mk('march','三月'), mk('april','四月'),
+    mk('may','五月'), mk('june','六月'), mk('july','七月'), mk('august','八月'),
+    mk('september','九月'), mk('october','十月'), mk('november','十一月'), mk('december','十二月'),
+    mk('spring','春天'), mk('summer','夏天'), mk('fall','秋天'), mk('winter','冬天'),
+    mk('birthday','生日'), mk('holiday','假日'), mk('weekend','週末'),
+    // 學校科目
+    mk('english','英文'), mk('math','數學'), mk('music','音樂'), mk('art','美術'),
+    mk('science','科學'), mk('history','歷史'), mk('class','班級'), mk('homework','功課'),
+    mk('question','問題'), mk('answer','答案'), mk('test','考試'), mk('library','圖書館'),
+    mk('classroom','教室'), mk('playground','操場'),
+    // 運動
+    mk('baseball','棒球'), mk('basketball','籃球'), mk('soccer','足球'), mk('tennis','網球'),
+    mk('badminton','羽球'), mk('table tennis','桌球'), mk('game','遊戲'), mk('team','隊伍'),
+    mk('win','贏'), mk('lose','輸'), mk('kick','踢'), mk('throw','丟'), mk('catch','接'),
+    // 更多動物
+    mk('horse','馬'), mk('cow','牛'), mk('sheep','羊'), mk('goat','山羊'), mk('duck','鴨子'),
+    mk('mouse','老鼠'), mk('snake','蛇'), mk('bee','蜜蜂'), mk('ant','螞蟻'),
+    mk('butterfly','蝴蝶'), mk('spider','蜘蛛'), mk('whale','鯨魚'), mk('shark','鯊魚'),
+    mk('penguin','企鵝'), mk('panda','貓熊'), mk('koala','無尾熊'), mk('kangaroo','袋鼠'),
+    mk('owl','貓頭鷹'), mk('bat','蝙蝠'), mk('crab','螃蟹'), mk('shrimp','蝦子'),
+    // 更多食物
+    mk('orange juice','柳橙汁'), mk('strawberry','草莓'), mk('watermelon','西瓜'),
+    mk('pineapple','鳳梨'), mk('lemon','檸檬'), mk('mango','芒果'), mk('pear','梨子'),
+    mk('tomato','番茄'), mk('potato','馬鈴薯'), mk('carrot','紅蘿蔔'), mk('corn','玉米'),
+    mk('soup','湯'), mk('sandwich','三明治'), mk('cheese','起司'), mk('butter','奶油'),
+    mk('sugar','糖'), mk('salt','鹽'), mk('chocolate','巧克力'), mk('popcorn','爆米花'),
+    mk('dumpling','水餃'), mk('beef','牛肉'), mk('pork','豬肉'), mk('fish ball','魚丸'),
+    mk('coffee','咖啡'), mk('soda','汽水'),
+    // 身體補充
+    mk('face','臉'), mk('tooth','牙齒'), mk('arm','手臂'), mk('finger','手指'),
+    mk('knee','膝蓋'), mk('neck','脖子'), mk('shoulder','肩膀'), mk('back','背'),
+    mk('stomach','肚子'), mk('heart','心臟'),
+    // 服裝補充
+    mk('coat','外套'), mk('jacket','夾克'), mk('sweater','毛衣'), mk('gloves','手套'),
+    mk('scarf','圍巾'), mk('belt','皮帶'), mk('watch','手錶'),     // 家與物品
+    mk('living room','客廳'), mk('bathroom','浴室'), mk('table','桌子'), mk('key','鑰匙'),
+    mk('phone','電話'), mk('computer','電腦'), mk('television','電視'), mk('camera','相機'),
+    mk('umbrella','雨傘'), mk('towel','毛巾'), mk('soap','肥皂'), mk('mirror','鏡子'),
+    mk('picture','圖片'), mk('toy','玩具'), mk('doll','娃娃'), mk('card','卡片'),
+    mk('gift','禮物'), mk('money','錢'), mk('letter','信'), mk('paper','紙'),
+    // 自然補充
+    mk('sky','天空'), mk('moon','月亮'), mk('star','星星'), mk('earth','地球'),
+    mk('sea','海'), mk('beach','海灘'), mk('mountain','山'), mk('forest','森林'),
+    mk('lake','湖'), mk('island','島'), mk('rainbow','彩虹'), mk('fire','火'),
+    mk('ice','冰'), mk('rock','石頭'), mk('sand','沙子'),
+    // 地方補充
+    mk('hospital','醫院'), mk('bank','銀行'), mk('market','市場'), mk('restaurant','餐廳'),
+    mk('movie theater','電影院'), mk('station','車站'), mk('airport','機場'),
+    mk('farm','農場'), mk('city','城市'), mk('town','城鎮'), mk('street','街道'),
+    mk('bridge','橋'), mk('building','大樓'),
+    // 交通補充
+    mk('airplane','飛機'), mk('boat','船'), mk('ship','大船'), mk('motorcycle','機車'),
+    mk('truck','卡車'), mk('helicopter','直升機'),
+    // 動詞補充
+    mk('go','去'), mk('come','來'), mk('play','玩'), mk('sleep','睡覺'), mk('wake','醒來'),
+    mk('open','打開'), mk('close','關閉'), mk('buy','買'), mk('sell','賣'),
+    mk('make','做'), mk('wash','洗'), mk('help','幫忙'), mk('love','愛'), mk('like','喜歡'), mk('want','想要'),
+    mk('need','需要'), mk('see','看見'), mk('hear','聽見'), mk('talk','說話'),
+    mk('say','說'), mk('ask','問'), mk('teach','教'), mk('learn','學習'),
+    mk('study','讀書'), mk('work','工作'), mk('drive','開車'), mk('fly','飛'),
+    mk('climb','爬'), mk('push','推'), mk('pull','拉'),
+    mk('stop','停'), mk('wait','等'), mk('start','開始'), mk('finish','完成'),
+    // 形容詞補充
+    mk('good','好的'), mk('bad','壞的'), mk('new','新的'), mk('old','舊的'),
+    mk('young','年輕的'), mk('strong','強壯的'), mk('weak','弱的'), mk('easy','簡單的'),
+    mk('hard','困難的'), mk('funny','好笑的'), mk('cute','可愛的'), mk('pretty','漂亮的'),
+    mk('beautiful','美麗的'), mk('quiet','安靜的'), mk('loud','大聲的'), mk('busy','忙的'),
+    mk('free','有空的'), mk('ready','準備好的'), mk('sorry','抱歉的'), mk('thank','謝謝'),
+    mk('please','請'), mk('hello','你好'), mk('goodbye','再見'), mk('yes','是的'), mk('no','不是'),
   ].map(q => ({ ...q, level: 'elementary' }));
 
   // ══════════════════════════════════════════
