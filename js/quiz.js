@@ -9,6 +9,7 @@ const Quiz = (() => {
   let canAnswer = true;
   let quizMode = 'level'; // 'level' | 'item' | 'boss'
   let streak = 0;
+  let wrongCount = 0;
 
   const overlay    = document.getElementById('quiz-overlay');
   const badgeEl    = document.getElementById('quiz-badge');
@@ -33,6 +34,7 @@ const Quiz = (() => {
   function show(level, newLv, callback, badgeOverride, mode) {
     quizLevel = level; onDone = callback; canAnswer = true;
     quizMode = mode || 'level';
+    wrongCount = 0;
     currentQ = pickQ();
     if (badgeOverride) {
       badgeEl.textContent = badgeOverride;
@@ -78,10 +80,10 @@ const Quiz = (() => {
   }
 
   function buildOpts(q) {
+    const nDist = quizLevel === 'elementary' ? 3 : 2;
     const opts = [
       { label: q.translation, correct: true },
-      { label: q.distractors[0].letter, correct: false },
-      { label: q.distractors[1].letter, correct: false },
+      ...q.distractors.slice(0, nDist).map(d => ({ label: d.letter, correct: false })),
     ].sort(() => Math.random() - 0.5);
     optsEl.innerHTML = '';
     opts.forEach(opt => {
@@ -165,6 +167,42 @@ const Quiz = (() => {
           hide();
           onDone && onDone(false);
         }, 700);
+      } else if (quizLevel === 'elementary' && ++wrongCount >= 2) {
+        // 國小：最多錯兩次，公布正解後放行（已記錯題本）
+        feedEl.textContent = `正確答案是「${currentQ.translation}」`;
+        [...optsEl.children].forEach(b => {
+          if (b.textContent.trim() === currentQ.translation) b.classList.add('correct');
+        });
+        const q = currentQ;
+        setTimeout(() => {
+          hide();
+          wrWordEl.textContent = q.word;
+          wrPhonEl.textContent = q.phonetic ? `[${q.phonetic}]` : '';
+          wrPhonEl.style.display = q.phonetic ? '' : 'none';
+          wrCnEl.textContent = q.translation;
+          wrCloseBtn.textContent = '記住了，繼續！';
+          wrCloseBtn.disabled = true;
+          (async () => {
+            await Audio.speakAsync(q.word);
+            if (q.translation) {
+              await new Promise(r => setTimeout(r, 320));
+              await Audio.speakChinese(q.translation);
+            }
+            wrCloseBtn.disabled = false;
+          })();
+          revealEl.classList.remove('hidden');
+          revealEl.classList.add('active');
+          if (window._syncJoystickPointer) window._syncJoystickPointer();
+          const onClose = () => {
+            wrCloseBtn.removeEventListener('click', onClose);
+            revealEl.classList.add('hidden');
+            revealEl.classList.remove('active');
+            if (window._syncJoystickPointer) window._syncJoystickPointer();
+            wrCloseBtn.textContent = '繼續升級';
+            onDone && onDone(true);
+          };
+          wrCloseBtn.addEventListener('click', onClose);
+        }, 1200);
       } else {
         setTimeout(() => {
           btn.classList.remove('wrong');
@@ -186,7 +224,7 @@ const Quiz = (() => {
       return;
     }
     if (!overlay.classList.contains('active')) return;
-    if (e.key === '1' || e.key === '2' || e.key === '3') {
+    if (['1','2','3','4'].includes(e.key)) {
       const idx = parseInt(e.key, 10) - 1;
       const btns = optsEl.querySelectorAll('.quiz-opt-btn');
       if (btns[idx]) btns[idx].click();

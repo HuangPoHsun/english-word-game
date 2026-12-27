@@ -130,7 +130,7 @@ const CustomWords = (() => {
 
       // Fill with fallback distractors if not enough custom words
       const pool = [...others];
-      if (pool.length < 2) {
+      if (pool.length < 3) {
         const extras = FALLBACK
           .filter(f => f !== item.translation && !pool.includes(f))
           .sort(() => Math.random() - 0.5);
@@ -145,10 +145,7 @@ const CustomWords = (() => {
         phonetic: '',
         answer: item.translation,
         answerPhonetic: '',
-        distractors: [
-          { letter: pool[0], phonetic: '' },
-          { letter: pool[1], phonetic: '' },
-        ],
+        distractors: pool.slice(0, 3).map(t => ({ letter: t, phonetic: '' })),
       };
     });
   }

@@ -820,7 +820,8 @@ const Levels = (() => {
     const allTL = bank.map(q => q.translation);
     const shuffledBank = shuffle([...bank]).map(q => {
       const others = shuffle(allTL.filter(t => t !== q.translation));
-      return { ...q, distractors: [{ letter: others[0] }, { letter: others[1] }] };
+      const n = level === 'elementary' ? 3 : 2;
+      return { ...q, distractors: others.slice(0, n).map(t => ({ letter: t })) };
     });
     return shuffle([...shuffledBank, ...customQs]);
   }
